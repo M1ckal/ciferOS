@@ -1,0 +1,40 @@
+<?xml version="1.0"?>
+<labwc_config>
+  <core><decoration>server</decoration><gap>8</gap><xwaylandPersistence>no</xwaylandPersistence></core>
+  <theme>
+    <name>cifer</name><cornerRadius>12</cornerRadius><keepBorder>yes</keepBorder><dropShadows>yes</dropShadows>
+    <titlebar><layout>close,iconify,max:</layout><showTitle>yes</showTitle></titlebar>
+    <font place="ActiveWindow"><name>Geist</name><size>10</size><weight>bold</weight></font>
+    <font place="InactiveWindow"><name>Geist</name><size>10</size><weight>bold</weight></font>
+    <font place="OnScreenDisplay"><name>Geist</name><size>11</size></font>
+    <font place="MenuItem"><name>Geist</name><size>10</size></font>
+  </theme>
+  <placement><policy>cascade</policy><cascadeOffset x="36" y="32"/></placement>
+  <!-- The Mac draws the dock over the bottom of the screen. Windows stay clear of it. -->
+  <margin top="0" bottom="92" left="0" right="0"/>
+  <resistance><screenEdgeStrength>12</screenEdgeStrength></resistance>
+  <windowSwitcher show="yes" preview="yes" outlines="yes"/>
+  <focus><followMouse>no</followMouse><raiseOnFocus>yes</raiseOnFocus></focus>
+  <!-- Command arrives as Control (see /usr/lib/cifer/session), so these read like a Mac. -->
+  <keyboard>
+    <keybind key="A-Tab"><action name="NextWindow"/></keybind>
+    <keybind key="C-grave"><action name="NextWindow"/></keybind>
+    <keybind key="C-m"><action name="Iconify"/></keybind>
+    <keybind key="W-A-Left"><action name="SnapToEdge" direction="left"/></keybind>
+    <keybind key="W-A-Right"><action name="SnapToEdge" direction="right"/></keybind>
+    <keybind key="W-A-Up"><action name="ToggleMaximize"/></keybind>
+    <keybind key="W-A-Down"><action name="UnMaximize"/></keybind>
+  </keyboard>
+  <mouse>
+    <default/>
+    <!-- Without this any click on the wallpaper opens a menu with "Exit" in it, and Exit ends the desktop. -->
+    <context name="Root">
+      <mousebind button="Left" action="Press"><action name="None"/></mousebind>
+      <mousebind button="Middle" action="Press"><action name="None"/></mousebind>
+      <mousebind button="Right" action="Press"><action name="None"/></mousebind>
+    </context>
+  </mouse>
+  <windowRules>
+    <windowRule identifier="firefox-esr" serverDecoration="no"/>
+  </windowRules>
+</labwc_config>

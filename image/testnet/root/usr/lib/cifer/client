@@ -1,0 +1,4 @@
+#!/bin/sh
+# How to join this network.
+/usr/lib/cifer/whole
+cat /run/net/client

@@ -1,0 +1,18 @@
+#!/bin/busybox sh
+# The desktop's first process. Two read-only disks, one on top of the other, and a sheet of
+# RAM over both. Every change lands on the sheet, and the sheet is gone when the power is.
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+/bin/busybox --install -s 2>/dev/null
+mount -t proc proc /proc; mount -t sysfs sys /sys; mount -t devtmpfs dev /dev 2>/dev/null
+stop() { echo "desktop: $*" > /dev/kmsg; sleep 1; poweroff -f; }
+while read -r m; do modprobe "$m" 2>/dev/null; done < /modules
+# From here on the kernel accepts no new code, not even from root.
+echo 1 > /proc/sys/kernel/modules_disabled
+
+mkdir -p /debian /cifer /ram /new
+mount -t squashfs -o ro,nodev /dev/vda /debian || stop "no system disk"
+mount -t squashfs -o ro,nodev /dev/vdb /cifer || stop "no ciferOS disk"
+mount -t tmpfs -o size=65%,mode=755 ram /ram && mkdir /ram/up /ram/work
+mount -t overlay -o lowerdir=/cifer:/debian,upperdir=/ram/up,workdir=/ram/work new /new || stop "no overlay"
+mount --move /dev /new/dev; mount --move /sys /new/sys; mount --move /proc /new/proc
+exec switch_root /new /sbin/init

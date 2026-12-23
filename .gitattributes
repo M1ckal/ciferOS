@@ -1,0 +1,10 @@
+* text=auto eol=lf
+*.icns binary
+*.jpg binary
+*.mp4 binary
+*.webp binary
+*.woff2 binary
+
+# Tables, not code. GitHub folds them away in a diff.
+app/Sources/CiferKit/Words.swift linguist-generated
+app/Sources/ciferOS/MapData.swift linguist-generated

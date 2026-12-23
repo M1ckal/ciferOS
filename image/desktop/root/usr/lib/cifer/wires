@@ -1,0 +1,77 @@
+#!/usr/bin/python3 -I
+"""The two doors to Tor. This machine has no network card. An app talks SOCKS to a local port, and
+the bytes leave through a wire that ends in the Tor gateway. No other way out exists.
+
+macOS stops a machine that holds about 250 wires at once, and a wire that is being opened counts
+twice. So there is a limit here, and whoever comes when it is reached waits a moment."""
+import asyncio
+import socket
+
+MAC = 2
+DOORS = {9150: 72, 9050: 24}     # the browser, everything else: how many at once
+OPENING = 16                     # how many of all these may be on their way
+PATIENCE = 60                    # seconds without a byte once one side is done
+
+
+async def pump(read, write, moved):
+    while some := await read.read(1 << 17):
+        moved.append(1)
+        write.write(some)
+        await write.drain()
+    write.write_eof()
+
+
+async def carry(app, port, opening):
+    read, write = await asyncio.open_connection(sock=app, limit=1 << 18)
+    out = None
+    try:
+        first = await asyncio.wait_for(read.read(1 << 16), 30)      # an app that wants something speaks first
+        if not first:
+            return
+        wire = socket.socket(socket.AF_VSOCK, socket.SOCK_STREAM)
+        wire.setblocking(False)
+        async with opening:
+            try:
+                await asyncio.wait_for(asyncio.get_running_loop().sock_connect(wire, (MAC, port)), 15)
+            except BaseException:
+                wire.close()
+                raise
+        back, out = await asyncio.open_connection(sock=wire, limit=1 << 18)
+        out.write(first)
+        moved = []
+        both = {asyncio.create_task(pump(read, out, moved)), asyncio.create_task(pump(back, write, moved))}
+        done, left = await asyncio.wait(both, return_when=asyncio.FIRST_COMPLETED)
+        while left and not any(t.exception() for t in done):
+            moved.clear()
+            done, left = await asyncio.wait(left, timeout=PATIENCE)
+            if not done and not moved:
+                break
+        for t in left:
+            t.cancel()
+        await asyncio.gather(*both, return_exceptions=True)
+    except (OSError, asyncio.TimeoutError):
+        pass
+    finally:
+        for w in (write, out):
+            if w:
+                w.transport.abort() if w.transport.get_write_buffer_size() == 0 else w.close()
+
+
+async def door(port, most, opening):
+    s = socket.create_server(('127.0.0.1', port), backlog=512)
+    s.setblocking(False)
+    room, running = asyncio.Semaphore(most), set()
+    while True:
+        await room.acquire()                # no room: the next one waits in the queue in front of the door
+        app, _ = await asyncio.get_running_loop().sock_accept(s)
+        t = asyncio.create_task(carry(app, port, opening))
+        running.add(t)
+        t.add_done_callback(lambda t: (running.discard(t), room.release(), t.cancelled() or t.exception()))
+
+
+async def main():
+    opening = asyncio.Semaphore(OPENING)
+    await asyncio.gather(*(door(p, n, opening) for p, n in DOORS.items()))
+
+
+asyncio.run(main())

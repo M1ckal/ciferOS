@@ -1,0 +1,45 @@
+/* Firefox in ciferOS colours: night surfaces, one orange, the same three dots as every window. */
+/* For this frame only. Pages cannot see it, see fonts.conf. */
+@font-face { font-family: "cifer ui"; src: url("file:///usr/share/cifer/start/geist.woff2"); font-weight: 100 900 }
+:root {
+  --toolbox-background-color: #0f0f11 !important; --toolbox-background-color-inactive: #0c0c0d !important;
+  --toolbox-bgcolor: #0f0f11 !important; --toolbox-bgcolor-inactive: #0c0c0d !important;
+  --toolbar-background-color: #17171a !important; --toolbar-bgcolor: #17171a !important;
+  --toolbar-text-color: #faf9f7 !important; --toolbar-color: #faf9f7 !important; --toolbox-text-color: #cbcad0 !important; --toolbox-text-color-inactive: #85858c !important;
+  --tab-background-color-selected: #17171a !important; --tab-selected-textcolor: #faf9f7 !important; --tab-background-color-hover: #ffffff10 !important;
+  --toolbar-field-background-color: #0b0b0c !important; --toolbar-field-focus-background-color: #0b0b0c !important; --toolbar-field-color: #faf9f7 !important; --toolbar-field-focus-color: #faf9f7 !important;
+  --toolbar-field-border-color: #ffffff1c !important; --toolbar-field-focus-border-color: #ff9368 !important; --focus-outline-color: #ff9368 !important;
+  --urlbar-box-background-color: #ffffff12 !important; --urlbar-box-background-color-hover: #ffffff1c !important; --urlbar-box-background-color-focus: #ffffff12 !important;
+  --urlbarview-background-color-selected: #2a2a2c !important; --urlbarview-text-color-selected: #faf9f7 !important; --urlbarview-background-color-hover: #1d1d20 !important;
+  --urlbarview-text-color-action: #ff8a58 !important; --urlbarview-separator-color: #ffffff18 !important;
+  --arrowpanel-background: #17171a !important; --arrowpanel-color: #faf9f7 !important; --arrowpanel-border-color: #ffffff22 !important;
+  --panel-background-color: #17171a !important; --panel-border-color: #ffffff22 !important; --panel-separator-color: #ffffff18 !important;
+  --color-accent-primary: #ff5a25 !important; --button-background-color-primary: #ff5a25 !important; --button-text-color-primary: #190a03 !important;
+  --chrome-content-separator-color: transparent !important; --tabpanel-background-color: #08080a !important; --tab-border-radius: 10px !important;
+}
+:root, input, menupopup, panel, tooltip, dialog, #urlbar, #urlbar-input { font-family: "cifer ui", sans-serif !important; }
+#navigator-toolbox { background: #0f0f11 !important; border: 0 !important; }
+:root:-moz-window-inactive #navigator-toolbox { background: #0c0c0d !important; }
+#nav-bar { background: #17171a !important; border: 0 !important; box-shadow: none !important; padding: 5px 8px !important; }
+#tabbrowser-tabpanels, .browserStack, .browserContainer, browser { background-color: #08080a !important; }
+#urlbar, .urlbar-background, #urlbar-background { border-radius: 99px !important; }
+.urlbar-background { background: #0b0b0c !important; }
+.urlbar[breakout-extend] .urlbar-background, .urlbar[open] .urlbar-background, #urlbar[breakout-extend] .urlbar-background, #urlbar[open] .urlbar-background { border-radius: 18px !important; background: #131315 !important; }
+.tab-background { box-shadow: none !important; outline: none !important; }
+.tabbrowser-tab[visuallyselected] .tab-background { background: #17171a !important; }
+.tabbrowser-tab[visuallyselected] .tab-text { font-weight: 560; }
+.tab-text { letter-spacing: -.01em; }
+.titlebar-spacer { display: none !important; }
+
+.titlebar-buttonbox-container { margin-inline: 8px 8px !important; }
+.titlebar-buttonbox { appearance: none !important; gap: 0 !important; }
+.titlebar-button { appearance: none !important; background: none !important; padding: 0 4px !important; margin: 0 !important; width: 22px !important; align-items: center; }
+.titlebar-button > .toolbarbutton-icon { appearance: none !important; width: 14px !important; height: 14px !important; padding: 2.5px !important; margin: 0 !important;
+  border-radius: 99px !important; background: #4a4a4f !important; fill: transparent !important; stroke: transparent !important; color: transparent !important; opacity: 1 !important; list-style-image: none; }
+.titlebar-close > .toolbarbutton-icon { background: #ff5a25 !important; }
+:root:-moz-window-inactive .titlebar-button > .toolbarbutton-icon { background: #2c2c30 !important; }
+.titlebar-button:hover > .toolbarbutton-icon { background: #b6b5b7 !important; }
+.titlebar-close:hover > .toolbarbutton-icon { background: #ff8a58 !important; }
+
+#identity-icon-label, #tracking-protection-icon-container, #trust-icon-container, #star-button-box, #reader-mode-button, #translations-button, #alltabs-button,
+#firefox-view-button, #sidebar-button, #fxa-toolbar-menu-button, #ai-window-toggle, #appMenu-new-ai-window-button { display: none !important; }

@@ -1,0 +1,4 @@
+#!/bin/sh
+# One line from the Mac: seconds since 1970. Anything else is ignored.
+read -r t
+case "$t" in *[!0-9.]*|'') echo no;; *) date -s "@$t" >/dev/null 2>&1 && echo ok || echo no;; esac

@@ -1,0 +1,10 @@
+# What ./build.sh makes. Everything else in this folder is source.
+/build/cache/
+/build/work/
+/build/out/
+/app/.build/
+/app/.build-dev/
+/app/.build-test/
+__pycache__/
+*.pyc
+.DS_Store

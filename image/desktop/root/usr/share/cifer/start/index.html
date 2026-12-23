@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; font-src 'self' file:; form-action https:">
+<title>New tab</title>
+<style>
+@font-face { font-family: Geist; src: url(geist.woff2); font-weight: 100 900 }
+@font-face { font-family: Mono; src: url(geist-mono.woff2); font-weight: 100 900 }
+* { box-sizing: border-box; margin: 0 }
+html { color-scheme: dark; background: #08080a }
+body { min-height: 100vh; display: grid; place-content: center; justify-items: center; padding: 6vh 24px 9vh; overflow: hidden;
+  font: 400 16px/1.5 Geist, sans-serif; color: #faf9f7; background:
+  radial-gradient(46vw 40vh at 50% 46%, #ff5a251c, #ff5a250a 46%, transparent 74%), #08080a }
+svg { width: 52px; height: 52px; overflow: visible; animation: turn .9s cubic-bezier(.2,.7,.25,1) both }
+@keyframes turn { from { transform: rotate(-120deg); opacity: 0 } }
+h1 { font-size: clamp(40px, 6.4vw, 68px); font-weight: 570; letter-spacing: -.062em; line-height: 1; margin: 30px 0 34px }
+form { display: flex; width: min(620px, 86vw); padding: 6px; border-radius: 99px; background: #151517; border: 1px solid #ffffff26;
+  box-shadow: 0 24px 80px #0009; transition: border-color .25s, box-shadow .25s }
+form:focus-within { border-color: #ff9368; box-shadow: 0 24px 80px #0009, 0 0 0 4px #ff5a2526 }
+input { flex: 1; min-width: 0; padding: 0 22px; height: 50px; font: inherit; font-size: 18px; letter-spacing: -.015em; color: inherit;
+  background: none; border: 0; outline: 0; caret-color: #ff5a25 }
+input::placeholder { color: #85858c }
+button { height: 50px; padding: 0 26px; border: 0; border-radius: 99px; font: 600 15px Geist, sans-serif; letter-spacing: -.01em;
+  color: #190a03; background: #ff5a25; cursor: pointer; transition: background .2s }
+button:hover { background: #ff672f }
+p { margin-top: 26px; font: 500 11px/1.6 Mono, monospace; letter-spacing: .105em; text-transform: uppercase; color: #85858c; text-align: center }
+nav { display: flex; gap: 10px; margin-top: 44px; flex-wrap: wrap; justify-content: center }
+a { padding: 9px 16px; border-radius: 99px; border: 1px solid #ffffff20; color: #cbcad0; text-decoration: none; font-size: 14px; letter-spacing: -.01em; transition: .2s }
+a:hover, a:focus-visible { border-color: #ffffff55; color: #faf9f7; outline: 0 }
+@media (prefers-reduced-motion: reduce) { svg { animation: none } }
+</style>
+<body>
+<svg viewBox="0 0 40 40" fill="none" stroke="#ff5a25" stroke-width="8.5" aria-hidden="true"><circle cx="20" cy="20" r="15" pathLength="360" stroke-dasharray="92 28" transform="rotate(-60 20 20)"/></svg>
+<h1>Where to?</h1>
+<form action="https://duckduckgogg42xjoc72x3sjasowoarfbgcmvfimaftt6twagswzczad.onion/"><input name="q" autofocus autocomplete="off" spellcheck="false" placeholder="Search or type a question" aria-label="Search"><button>Search</button></form>
+<p>Searches stay inside Tor. Every site gets its own route.</p>
+<nav><a href="https://check.torproject.org/">Check my connection</a><a href="https://app.vault.cifer.network/">CIFER Vault</a><a href="https://en.wikipedia.org/">Wikipedia</a></nav>

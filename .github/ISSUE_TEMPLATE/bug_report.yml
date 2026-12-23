@@ -1,0 +1,46 @@
+name: Something is broken
+description: ciferOS does something wrong, or does not build
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **This page is public.** Leave out your twelve words, your bridge lines, your files, and anything that says who or where you are.
+        Is it a security problem? Please use the [private form](https://github.com/M1ckal/ciferOS/security/advisories/new) instead.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you did, what you expected, and what came instead.
+    validations:
+      required: true
+  - type: input
+    id: mac
+    attributes:
+      label: Your Mac
+      description: The chip and the version of macOS.
+      placeholder: M2, macOS 26.4
+    validations:
+      required: true
+  - type: input
+    id: commit
+    attributes:
+      label: Which commit did you build?
+      description: "`git rev-parse --short HEAD` says it."
+    validations:
+      required: true
+  - type: dropdown
+    id: route
+    attributes:
+      label: Your way out
+      options:
+        - Tor
+        - Tor through a bridge
+        - Offline
+        - It has nothing to do with that
+  - type: textarea
+    id: log
+    attributes:
+      label: If the build failed
+      description: The last lines it printed.
+      render: text

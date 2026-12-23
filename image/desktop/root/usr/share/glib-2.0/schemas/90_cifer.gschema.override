@@ -1,0 +1,37 @@
+[org.gnome.desktop.interface]
+color-scheme='prefer-dark'
+accent-color='orange'
+font-name='Geist 10'
+document-font-name='Geist 10'
+monospace-font-name='Geist Mono 10'
+font-antialiasing='grayscale'
+font-hinting='none'
+gtk-theme='Adwaita'
+icon-theme='Adwaita'
+cursor-theme='Adwaita'
+enable-hot-corners=false
+[org.gnome.desktop.wm.preferences]
+button-layout='close,minimize,maximize:'
+[org.gnome.desktop.privacy]
+remember-recent-files=false
+remember-app-usage=false
+recent-files-max-age=0
+[org.gnome.desktop.search-providers]
+disable-external=true
+[org.gnome.nautilus.preferences]
+show-image-thumbnails='local-only'
+recursive-search='never'
+show-directory-item-counts='never'
+default-folder-viewer='icon-view'
+[org.gnome.nautilus.window-state]
+initial-size=(980, 620)
+[org.gnome.TextEditor]
+restore-session=false
+discover-settings=false
+style-scheme='Adwaita'
+style-variant='dark'
+custom-font='Geist Mono 11'
+use-system-font=false
+show-line-numbers=false
+[org.gnome.World.Secrets]
+save-automatically=true

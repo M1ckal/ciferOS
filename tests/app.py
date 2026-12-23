@@ -1,0 +1,488 @@
+#!/usr/bin/env python3
+"""Whole evenings with the real app: what it does, and whether the screen says the same.
+
+   tests/app.py <build/work> [offline] [vault] [movers] [blocked] [liar] [update]
+
+It drives the build with test hooks. The internet, Tor and CIFER Vault are stand-ins on this Mac."""
+import base64
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+WORK = os.path.abspath(sys.argv[1])
+BINARY = WORK + '/dev/ciferOS.app/Contents/MacOS/ciferOS'
+MACHINE = 'com.apple.Virtualization.VirtualMachine'
+SERVER = os.environ.get('CIFER_VAULT_SERVER')       # another program in place of the stand-in, for the evening with the Vault
+results, told = [], threading.Lock()
+
+
+def check(evening, what, ok, detail=''):
+    with told:
+        results.append(ok)
+        print(('  ok    ' if ok else '  FAIL  ') + evening + ': ' + what + (f'  ({detail})' if detail else ''), flush=True)
+    return ok
+
+
+class App:
+    """The app, its standard input and everything it says."""
+
+    def __init__(self, home, binary=BINARY, **env):
+        self.lines, self.news = [], threading.Condition()
+        self.p = subprocess.Popen([binary], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, bufsize=1,
+                                  env={**os.environ, 'CIFEROS_HOME': home, 'CIFEROS_KEYS': 'us,mac', **{k: str(v) for k, v in env.items()}})
+        threading.Thread(target=self.read, daemon=True).start()
+
+    def read(self):
+        for line in self.p.stdout:
+            with self.news:
+                self.lines.append(line.rstrip('\n'))
+                self.news.notify_all()
+
+    def do(self, *orders):
+        for o in orders:
+            self.p.stdin.write(o + '\n')
+
+    def ask(self, order, begins='', within=40):
+        """Gives an order and waits for the line that answers it."""
+        with self.news:
+            at = len(self.lines)
+            self.do(order)
+            end = time.time() + within
+            while time.time() < end:
+                for line in self.lines[at:]:
+                    if line.startswith(begins):
+                        return line
+                self.news.wait(0.2)
+        return ''
+
+    def until(self, test, within=60, order='state'):
+        end, last = time.time() + within, ''
+        while time.time() < end:
+            last = self.ask(order, order + ' ', 5)
+            if test(last):
+                return last
+            time.sleep(0.15)
+        return None
+
+    def sees(self, *screens, within=6):
+        """Waits until exactly these screens are drawn."""
+        want = 'seen ' + '+'.join(sorted(screens)) + '.'
+        return self.until(lambda s: s.endswith(want), within) is not None
+
+    def screens(self):
+        return self.ask('state', 'state ').rsplit('seen ', 1)[-1].rstrip('.') or 'nothing'
+
+    def run(self, command, within=40):
+        """Runs a command in the desktop. One line of answer."""
+        return self.ask('sh ' + command, within=within)
+
+    def end(self):
+        try:
+            self.do('quit')
+            self.p.wait(3)
+        except Exception:
+            self.p.kill()
+
+
+class Vault:
+    """The stand-in for CIFER Vault, or another program in its place, with its name and a certificate the test trusts."""
+
+    def __init__(self, folder, *options, server=None):
+        self.certs = folder + '/certs'
+        os.makedirs(self.certs)
+        subprocess.run(['sh', HERE + '/certs.sh', self.certs], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        self.p = subprocess.Popen([*(['sh', '-c', f'exec {server} "$@"', 'sh'] if server else ['node', HERE + '/mock-vault.mjs']), '--cert', self.certs + '/server.pem', '--key', self.certs + '/server.key',
+                                   '--origin', 'https://app.vault.cifer.network', '--approve', '2', *options], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+        ports = json.loads(self.p.stdout.readline())
+        self.port, self.person = ports['port'], ports['person']
+        self.env = {'CIFEROS_TESTNET': 1, 'CIFEROS_VAULT': self.port, 'CIFEROS_CA': self.certs + '/ca.der'}
+
+    def files(self):
+        said = subprocess.run(['curl', '-s', '-m', '5', f'http://127.0.0.1:{self.person}/files'], capture_output=True, text=True).stdout
+        return json.loads(said)['rooms'][0]['files']
+
+    def end(self):
+        self.p.terminate()
+
+
+def link(app):
+    """Connects to the Vault and picks the first room, as a person would. If they shared only one, there is nothing to pick."""
+    app.do('connect')
+    if 'link rooms' in (app.until(lambda s: 'link rooms' in s or 'link ready' in s, 30, 'keeper') or ''):
+        app.do('room 0')
+    return app.until(lambda s: 'link ready' in s, 20, 'keeper') is not None
+
+
+def tool(*args, given=''):
+    return subprocess.run([WORK + '/ciferctl', *args], input=given.encode(), capture_output=True)
+
+
+def machines():
+    return set(subprocess.run(['pgrep', '-f', MACHINE], capture_output=True, text=True).stdout.split())
+
+
+FILL = 'mkdir -p ~/Vault/Plans; echo "the plan" > ~/Vault/Plans/plan.txt; head -c 2500000 /dev/urandom > ~/Vault/scan.pdf; sha256sum ~/Vault/scan.pdf | cut -c1-64'
+TYPED = 's4 34 5 4 49 13 0 17 14 15 47 49 s0 1 40 49 s37 14 45 0 47'      # the keys of "High water. Ask Lena."
+LOOK = 'echo $(cat ~/Vault/Plans/plan.txt) $(sha256sum ~/Vault/scan.pdf | cut -c1-64)'
+
+
+def offline(folder):
+    """No network at all. Mostly: does the screen follow what happens? And a keyboard nobody has heard of."""
+    say = lambda *a: check('offline', *a)
+    app = App(folder + '/odd', CIFEROS_KEYS='xx,nothing', CIFEROS_SCALE=2)
+    app.do('size 1360x880', 'route offline', 'start')
+    say('an unknown keyboard does not cost the desktop', app.sees('desk', within=15), app.screens())
+    # The bar takes 40 points of the window, and a Retina screen has two pixels per point.
+    size = lambda: app.run("sleep 0.6; wlr-randr | sed -n 's/^ *\\([0-9x]*\\) px.*current.*/\\1/p; s/.*Scale: \\([0-9]\\).*/\\1/p' | xargs echo")
+    first = size()
+    app.do('size 1500x960')
+    time.sleep(0.6)
+    say('on a Retina screen the desktop fills the window, and follows it', (first, size()) == ('2720x1680 2', '3000x1840 2'), f'{first}, then {size()}')
+    # Whoever works on this Mac from elsewhere sees a picture of its screen, and has to find ciferOS in it.
+    seen = [app.ask('sharing', 'sharing ')]
+    app.do('hide')
+    seen.append(app.ask('sharing', 'sharing '))
+    app.end()
+    app = App(folder + '/odd')
+    seen.append(app.ask('sharing', 'sharing '))
+    say('screen sharing shows the window until you hide it, and that is remembered', [s[8:] for s in seen] == ['shown', 'hidden', 'hidden'], ', '.join(s[8:] for s in seen))
+    app.end()
+    app = App(folder + '/home')
+    try:
+        say('it opens on the first screen', app.sees('launch', within=8), app.screens())
+        app.do('route offline', 'start')
+        up = app.until(lambda s: s.startswith('state on'), 15)
+        say('a desktop opens', bool(up) and app.sees('desk'), re.search(r'desktop ([\d.]{4})', up or 'desktop 0000').group(1) + ' s')
+
+        # With the mouse and the keyboard, the way they really arrive: through the window and past the menu bar.
+        app.do('click 150 300', 'typed 125 125 36')
+        time.sleep(1)
+        say('a click on the wallpaper is only a click', app.sees('desk'), app.screens())
+        app.do('open notes')
+        app.until(lambda s: '"notes"' in s, 10)
+        time.sleep(1.5)
+        app.do('typed 8 s123 c8 124 c9 c9 c40')
+        time.sleep(2)
+        app.do('typed 53')
+        time.sleep(0.6)
+        app.do('typed 8')
+        time.sleep(0.6)
+        said = app.run('sleep 4; cat ~/.local/share/org.gnome.TextEditor/drafts/*; echo')
+        say('copy and paste stay in the desktop, and Command K leaves no key held down', said == 'cccc', said)
+
+        app.do('leave')
+        say('leaving asks first', app.sees('desk', 'leave'), app.screens())
+        app.do('stay')
+        say('staying goes back to the desktop', app.sees('desk'), app.screens())
+        app.do('ways')
+        a = app.sees('desk', 'ways')
+        app.do('ways')
+        say('the choice of route comes and goes', a and app.sees('desk'), app.screens())
+        app.do('leave', 'forget')
+        say('forgetting ends on the goodbye', app.sees('gone', within=10), app.screens())
+        app.do('again')
+        say('and from there to a new start', app.sees('launch'), app.screens())
+
+        app.do('start')
+        app.until(lambda s: s.startswith('state on'), 15)
+        old = app.run('ls ~/Vault | wc -l')
+        app.do('ways', 'palette', 'losedesktop')
+        say('a desktop that dies is said to be gone, whatever was open', old == '0' and app.sees('broken', within=10), app.screens())
+        app.do('start')
+        say('and a new one opens', app.sees('desk', within=15), app.screens())
+
+        sum_ = app.run(FILL)
+        # What people forget: a note nobody saved, a download, a password safe next to the Vault folder.
+        app.do('open notes')
+        app.until(lambda s: '"notes"' in s, 10)
+        time.sleep(1.5)
+        app.do('keys ' + TYPED)
+        app.run('echo ticket > ~/Downloads/ticket.pdf; echo half > ~/Downloads/film.mkv.part; echo safe > ~/safe.kdbx; ln -s /etc/passwd ~/link')
+        seen = app.until(lambda s: s.endswith('notes 1 loose 2'), 8, 'keepable')
+        say('it sees what was not put in the Vault folder', seen, seen or app.ask('keepable', 'keepable '))
+        app.do('name Only here', 'place mac', 'keys 49 s45 31 13 47')       # and " Now." in the very last second
+        time.sleep(0.5)
+        app.do('leave')
+        app.sees('desk', 'leave')
+        app.do('sealleave')
+        say('sealing on this Mac ends on the goodbye', app.sees('gone', within=20), app.screens())
+        kept = [f for f in os.listdir(folder + '/home/Sealed') if f.endswith('.age')]
+        say('one locked file is kept', len(kept) == 1, ', '.join(kept))
+        app.do('again', 'unlock')
+        app.until(lambda s: 'unlocked true' in s, 10, 'keeper')
+        app.do('restore last')
+        app.sees('desk', within=20)
+        say('everything is back, byte for byte', app.run(LOOK) == 'the plan ' + sum_)
+        back = app.run('cd ~/Vault; (cat "Unsaved notes"/*.txt; echo; cat Downloads/* safe.kdbx; ls "Unsaved notes" ~) | tr "\\n" "|"')
+        say('and so are the note, the download and the safe', back.startswith('High water. Ask Lena. Now.|') and '|ticket|safe|' in back and 'High water Ask Lena Now.txt' in back and 'film' not in back and 'link' not in back, back)
+
+        before = machines()
+        app.do('vanish')
+        t = time.time()
+        while app.p.poll() is None and time.time() - t < 5:
+            time.sleep(0.01)
+        gone, t0 = app.p.poll() is not None, time.time() - t
+        while len(machines()) >= len(before) and time.time() - t < 5:
+            time.sleep(0.02)
+        say('the panic key ends everything', gone and t0 < 1, f'{t0:.2f} s, its machine after {time.time() - t:.2f} s')
+    finally:
+        app.end()
+
+
+def vault(folder):
+    """The evening the whole thing is about, and the morning after on another Mac."""
+    say = lambda *a: check('vault', *a)
+    v = Vault(folder, server=SERVER)
+    app = App(folder + '/home', **v.env)
+    try:
+        app.do('route tor', 'start')
+        up = app.until(lambda s: 'state on connected' in s, 70)
+        say('Tor connects', bool(up))
+        app.do('panel proof', 'leaktest')
+        say('the leak test passes', app.until(lambda s: 'checks 8/8' in s, 60) is not None, re.search(r'checks \S+', app.ask('state', 'state ')).group(0))
+        sum_ = app.run(FILL)
+        app.do('size 1080x700', 'place vault', 'leave', 'connect')
+        code = app.until(lambda s: 'link code' in s, 30, 'keeper')
+        time.sleep(1)
+        low = app.ask('shot ' + folder + '/low.png', 'shot ').rsplit('.png ', 1)[-1]
+        say('with a code on the screen, leaving still fits the smallest window', code is not None and low == '1080 700', low)
+        app.do('stay', 'cancel', 'size 1360x880')
+        say('CIFER Vault connects through Tor', link(app), 'CIFER_VAULT_SERVER' if SERVER else 'the stand-in')
+        app.do('place vault', 'name Research on tides', 'leave')
+        app.sees('desk', 'leave')
+        app.do('sealleave')
+        say('sealing to the Vault ends on the goodbye', app.sees('gone', within=60), app.screens())
+        files = v.files()
+        head = files[0]['head'] if files else ''
+        say('the Vault holds one file', len(files) == 1 and re.fullmatch(r'ciferOS session [0-9A-F]{4}-[0-9A-F]{4}\.age', files[0]['name']) is not None, files[0]['name'] if files else 'nothing')
+        say('and all it can read there is that it is locked', head.startswith('age-encryption.org/v1\n-> mlkem768x25519 ') and 'tides' not in json.dumps(files), head.split('\n')[0])
+        say('only its label stays on this Mac, and that is locked too', [f for f in os.listdir(folder + '/home/Sealed') if not f.endswith('.card')] == []
+            and all(open(folder + '/home/Sealed/' + f, 'rb').read(21) == b'age-encryption.org/v1' for f in os.listdir(folder + '/home/Sealed')))
+        words = app.ask('tellwords', 'words ')[6:]
+        app.do('again', 'unlock')
+        app.until(lambda s: 'unlocked true' in s and 'cards []' not in s, 10, 'keeper')
+        app.do('restore last')
+        say('the next evening it opens where it was left', app.until(lambda s: 'state on connected' in s, 90) is not None and app.sees('desk') and app.run(LOOK) == 'the plan ' + sum_)
+        app.end()
+
+        app = App(folder + '/another-mac', **v.env)
+        app.do('route tor', 'usewords ' + words, 'start')
+        app.until(lambda s: 'state on connected' in s, 70)
+        app.do('panel vault')
+        ok = link(app)
+        app.until(lambda s: 'remote []' not in s, 20, 'keeper')
+        app.do('here remote')
+        end = time.time() + 30
+        while time.time() < end and app.run(LOOK) != 'the plan ' + sum_:
+            time.sleep(0.5)
+        say('another Mac opens it with twelve words and nothing else', ok and app.run(LOOK) == 'the plan ' + sum_)
+    finally:
+        app.end()
+        v.end()
+
+
+def blocked(folder):
+    """A network that blocks Tor. The way around it is a bridge."""
+    say = lambda *a: check('blocked', *a)
+    app = App(folder + '/home', CIFEROS_TESTNET=1, CIFEROS_BLOCKED=1)
+    try:
+        app.do('route tor', 'start')
+        app.until(lambda s: s.startswith('state on'), 20)
+        t = time.time()
+        said = app.until(lambda s: 'trouble Optional' in s, 60)
+        say('it says that Tor is not getting through', said is not None and 'blocked' in said, f'after {time.time() - t:.0f} s')
+        say('the desktop works meanwhile', app.run('echo $((6 * 7))') == '42')
+        line = app.ask('bridgeline', 'bridgeline ')[11:]
+        app.do('bridges ' + line, 'route bridge', 'reconnect')
+        say('with an obfs4 bridge it connects', app.until(lambda s: 'state on connected' in s, 60) is not None, line[:44] + '…')
+        app.do('leaktest')
+        say('and the leak test passes', app.until(lambda s: 'checks 8/8' in s, 60) is not None, re.search(r'checks \S+', app.ask('state', 'state ')).group(0))
+        app.do('order killtor')
+        say('Tor dies and it says so', app.until(lambda s: 'failed("Tor stopped' in s, 15) is not None)
+        dark = app.run('curl -s -m 5 --socks5-hostname 127.0.0.1:9050 http://web.test/ -o /dev/null; echo $?')
+        say('nothing gets out', dark != '0', 'curl ' + dark)
+        app.do('reconnect')
+        say('one click later it is back', app.until(lambda s: 'state on connected' in s, 60) is not None)
+    finally:
+        app.end()
+
+
+def liar(folder):
+    """A Vault that says it stored something else."""
+    say = lambda *a: check('liar', *a)
+    v = Vault(folder, '--lie', 'receipt')
+    app = App(folder + '/home', **v.env)
+    try:
+        app.do('route tor', 'start')
+        app.until(lambda s: 'state on connected' in s, 70)
+        app.run('echo x > ~/Vault/a.txt')
+        link(app)
+        app.do('place vault', 'panel vault', 'seal')
+        said = app.until(lambda s: 'problem Your session' in s, 30, 'keeper')
+        say('a wrong receipt is noticed', said is not None and 'The receipt does not match what was sent.' in said)
+        say('and the session is kept on this Mac', said is not None and 'keeper shelf 1 ' in said)
+        app.do('leave')
+        app.sees('desk', 'leave')
+        app.do('sealleave')
+        time.sleep(4)
+        say('the desktop is not thrown away', app.sees('desk', 'leave') and app.run('cat ~/Vault/a.txt') == 'x', app.screens())
+    finally:
+        app.end()
+        v.end()
+
+
+def movers(folder):
+    """Someone with two Macs, and someone whose new Mac got its files from the old one."""
+    say = lambda *a: check('movers', *a)
+    v = Vault(folder)
+    old, new = App(folder + '/old', **v.env), App(folder + '/new', **v.env)
+    try:
+        # Both have sealed before they ever met, so each has a key of its own.
+        for app, text in (old, 'from the old Mac'), (new, 'from the new Mac'):
+            app.do('route tor', 'start')
+        for app, text in (old, 'from the old Mac'), (new, 'from the new Mac'):
+            app.until(lambda s: 'state on connected' in s, 90)
+            app.run(f'echo "{text}" > ~/Vault/note.txt')
+        new.do('place mac', 'name New', 'seal')
+        new.until(lambda s: '“New”' in s and 'work nil' in s, 20, 'keeper')
+        link(old)
+        old.do('place vault', 'name Old', 'seal')
+        old.until(lambda s: '“Old”' in s and 'work nil' in s, 30, 'keeper')
+        words = old.ask('tellwords', 'words ')[6:]
+        link(new)
+        new.do('panel vault')
+        new.until(lambda s: 'remote []' not in s, 20, 'keeper')
+        new.do('here remote')
+        far = v.files()[0]['name'][16:25].replace('-', '')
+        say('a session with other words asks for them', new.until(lambda s: 'wanted ' + far in s, 30, 'keeper') is not None and new.sees('desk', 'words'), new.screens())
+        said = new.ask('usewords ' + new.ask('tellwords', 'words ')[6:], 'usewords')
+        say('its own words are not the answer', 'has these words already' in said, said)
+        new.do('usewords ' + words)
+        end = time.time() + 20
+        while time.time() < end and new.run('cat ~/Vault/note.txt') != 'from the old Mac':
+            time.sleep(0.3)
+        say('with them it opens at once', new.run('cat ~/Vault/note.txt') == 'from the old Mac' and new.sees('desk'))
+        own = re.search(r'([0-9A-F]{8}) “New”', new.ask('keeper', 'keeper '))
+        new.do('here ' + (own.group(1) if own else 'last'))
+        end = time.time() + 20
+        while time.time() < end and new.run('cat ~/Vault/note.txt') != 'from the new Mac':
+            time.sleep(0.3)
+        say('and what it sealed before still opens', new.run('cat ~/Vault/note.txt') == 'from the new Mac')
+        new.do('place both', 'name Since', 'seal')
+        done = new.until(lambda s: '“Since”' in s and 'work nil' in s, 30, 'keeper') or ''
+        since = re.search(r'([0-9A-F]{8}) “Since”', done)
+        plain = tool('open', folder + f'/new/Sealed/{since.group(1) if since else "none"}.age', given=words)
+        say('from then on it seals with the words on paper', plain.returncode == 0 and len(plain.stdout) > 4096)
+        old.end()
+        new.end()
+
+        # Migration Assistant copies the files. The key inside the old Enclave stays behind.
+        shutil.copytree(folder + '/new', folder + '/moved')
+        with open(folder + '/moved/key') as f:
+            key = json.load(f)
+        box = json.loads(base64.b64decode(key['box']))
+        raw = bytearray(base64.b64decode(box['key']))
+        raw[len(raw) // 2] ^= 1
+        box['key'] = base64.b64encode(raw).decode()
+        key['box'] = base64.b64encode(json.dumps(box).encode()).decode()
+        with open(folder + '/moved/key', 'w') as f:
+            json.dump(key, f)
+        strange = tool('words').stdout.decode().strip()
+        with open(folder + '/recipient', 'wb') as f:        # and one session sealed with words nobody has mentioned yet
+            f.write(re.search(rb'age1pq\w+', tool('key', given=strange).stdout).group(0))
+        tool('session', folder + '/recipient', folder + '/moved/Sealed', given='anything')
+        shutil.copytree(folder + '/moved', folder + '/lost')
+
+        new = App(folder + '/moved')
+        say('a key that stayed on another Mac is noticed', 'foreign true' in new.ask('keeper', 'keeper '))
+        new.do('route offline', 'start')
+        new.until(lambda s: s.startswith('state on'), 15)
+        new.run('echo x > ~/Vault/a.txt')
+        before = sorted(os.listdir(folder + '/moved/Sealed'))
+        new.do('place mac', 'seal')
+        say('nothing is sealed that could not be opened again', new.until(lambda s: 'cannot open its key' in s, 10, 'keeper') is not None and sorted(os.listdir(folder + '/moved/Sealed')) == before)
+        said = new.ask('usewords ' + strange, 'usewords')
+        say('other words do not fit', 'not the words of the key' in said, said)
+        said = new.ask('usewords ' + words, 'usewords')
+        state = new.ask('keeper', 'keeper ')
+        say('the right ones open it again', 'foreign false' in state and '“Since”' in state and 'strangers 1' in state, re.search(r'foreign.*wanted', state).group(0)[:-7])
+        new.ask('usewords ' + strange, 'usewords')
+        state = new.ask('keeper', 'keeper ')
+        say('and more words can always be added', 'strangers 0 phrases 2' in state and 'From the command line' in state)
+        new.end()
+
+        new = App(folder + '/lost')
+        new.do('startover')
+        new.do('route offline', 'start')
+        new.until(lambda s: s.startswith('state on'), 15)
+        new.run('echo x > ~/Vault/a.txt')
+        new.do('place mac', 'name Fresh', 'seal')
+        fresh = new.until(lambda s: '“Fresh”' in s and 'work nil' in s, 20, 'keeper')
+        say('without the words a new key starts, and nothing is deleted', fresh is not None and sorted(os.listdir(folder + '/lost/Sealed with an older key')) == before)
+    finally:
+        old.end()
+        new.end()
+        v.end()
+
+
+def update(folder):
+    """Somebody builds a new ciferOS while this one is open. The evening must not end with that."""
+    say = lambda *a: check('update', *a)
+    mine = folder + '/app'
+    os.mkdir(mine)
+    subprocess.run(['cp', '-cR', WORK + '/dev/ciferOS.app', mine + '/ciferOS.app'], check=True)
+    binary = mine + '/ciferOS.app/Contents/MacOS/ciferOS'
+    app, new = App(folder + '/home', binary), None
+    try:
+        app.do('route offline', 'start')
+        app.sees('desk', within=15)
+        app.run('echo unsealed > ~/Vault/evening')
+        built = subprocess.run(['sh', HERE + '/../build/app.sh', WORK + '/parts', mine, 'dev'], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        say('a new build says that the old one is open', built.returncode == 0 and 'is open' in built.stdout, '' if built.returncode == 0 else built.stdout)
+        time.sleep(1)
+        alive = app.p.poll() is None
+        say('the open one goes on, with all that is in it', alive and app.run('cat ~/Vault/evening', 5) == 'unsealed', '' if alive else 'macOS ended it')
+        if alive:
+            app.do('name Evening', 'place mac', 'leave')
+            app.sees('desk', 'leave')
+            app.do('sealleave')
+            say('it still seals', app.sees('gone', within=20), app.screens())
+            app.do('again', 'start')
+            say('and starts another desktop', app.sees('desk', within=15), app.screens())
+        new = App(folder + '/other', binary)
+        new.do('route offline', 'start')
+        say('the new one opens', new.sees('desk', within=15), new.screens())
+    finally:
+        app.end()
+        if new:
+            new.end()
+
+
+EVENINGS = {'offline': offline, 'vault': vault, 'movers': movers, 'blocked': blocked, 'liar': liar, 'update': update}
+
+
+def spend(name):
+    folder = tempfile.mkdtemp(prefix='ciferos-evening-')
+    try:
+        EVENINGS[name](folder)
+    except Exception as e:
+        check(name, 'the test itself', False, repr(e))
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)
+
+
+print('Evenings with the app')
+threads = [threading.Thread(target=spend, args=(n,)) for n in (sys.argv[2:] or EVENINGS)]
+for t in threads:
+    t.start()
+for t in threads:
+    t.join()
+print(f'\n{len(results)} checks passed' if all(results) else f'\n{results.count(False)} of {len(results)} checks FAILED')
+sys.exit(0 if all(results) and results else 1)

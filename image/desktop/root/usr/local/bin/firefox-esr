@@ -1,0 +1,2 @@
+#!/bin/sh
+FONTCONFIG_FILE=/usr/share/cifer/browser/fonts.conf exec /usr/bin/firefox-esr "$@"

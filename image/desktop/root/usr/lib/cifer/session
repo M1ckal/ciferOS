@@ -1,0 +1,10 @@
+#!/bin/sh
+# Starts the desktop with the keyboard of the Mac it runs on. Command does what it does there.
+word() { sed -n "s/.*cifer\.$1=\([a-z0-9_,-]*\).*/\1/p" /proc/cmdline; }
+keys=$(word keys); keys=${keys:-us,mac}
+# A keyboard this system does not know must not cost anyone the desktop. The desktop takes this note away
+# once it is up. If the note is still there, the last try failed, and plain US will do.
+note=/tmp/.cifer-keys; [ -e $note ] && keys=us,
+: > $note
+export XKB_DEFAULT_LAYOUT="${keys%%,*}" XKB_DEFAULT_VARIANT="${keys#*,}" XKB_DEFAULT_OPTIONS=ctrl:swap_lwin_lctl,ctrl:swap_rwin_rctl
+exec labwc

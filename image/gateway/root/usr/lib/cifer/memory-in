@@ -1,0 +1,5 @@
+#!/bin/sh
+# Takes that memory back before Tor starts. Unpacked by the tor user, only those names, only there.
+[ -e /run/cifer/up ] && exit 1
+cd /var/lib/tor && su -s /bin/sh tor -c 'exec tar xf - state cached-certs cached-microdesc-consensus cached-microdescs cached-microdescs.new 2>/dev/null'
+echo ok

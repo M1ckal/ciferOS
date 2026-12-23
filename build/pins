@@ -1,0 +1,5 @@
+# What the build fetches before the build machine exists, and what it must be. Everything after that comes from
+# Alpine's and Debian's package mirrors and is checked by their own signing keys. ./build.sh update rewrites the
+# second line, once Alpine's keys from the first have vouched for the new one.
+ec3045bc27d4fdb0a6f4405f7f8a71058477832225c03f853f062e949d442964 alpine-minirootfs-3.25.1-aarch64.tar.gz https://dl-cdn.alpinelinux.org/alpine/v3.25/releases/aarch64
+b0860e4ab2193fe3ff3e55e18d3647370dd942ec61a8733f455ee1ec0e014b5a linux-virt-7.3.10-r0.apk https://dl-cdn.alpinelinux.org/alpine/v3.25/main/aarch64

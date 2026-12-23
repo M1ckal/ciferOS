@@ -1,0 +1,5 @@
+#!/bin/sh
+# Waits until this network is whole. Its very first relay list has no exits yet, and whoever took that
+# one, a visitor or the bridge, would remember a network that leads nowhere.
+whole() { for i in 1 2 3 4; do [ "$(grep -c '^s .*Exit' /run/net/$i/cached-microdesc-consensus 2>/dev/null)" -ge 4 ] || return 1; done; }
+n=0; until whole || [ $n -ge 90 ]; do n=$((n+1)); sleep 0.5; done

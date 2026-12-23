@@ -1,0 +1,4 @@
+rm -f /tmp/.cifer-keys     # it is up: see /usr/lib/cifer/session
+swaybg -i /usr/share/cifer/wallpaper.jpg -m fill >/dev/null 2>&1 &
+systemctl --user import-environment WAYLAND_DISPLAY XDG_CURRENT_DESKTOP >/dev/null 2>&1
+while :; do /usr/lib/cifer/agent >/run/user/1000/agent.log 2>&1; sleep 0.3; done &

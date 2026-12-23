@@ -1,0 +1,5 @@
+#!/bin/sh
+# Prints each name that was asked for, with how often. An empty list means nobody asked, not that this broke:
+# the last line always says how long the log is.
+sed -n 's/.*query\[[A-Z]*\] \([^ ]*\) .*/\1/p' /run/net/dns.log | sort | uniq -c
+echo "end $(wc -l < /run/net/dns.log)"

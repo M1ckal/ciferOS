@@ -1,0 +1,19 @@
+#!/bin/busybox sh
+# First process of the throwaway build machine. It has the Mac's network, one shared
+# folder to read recipes from and one to leave results in. It is gone when it powers off.
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin HOME=/root
+/bin/busybox --install -s 2>/dev/null
+mount -t proc proc /proc; mount -t sysfs sys /sys; mount -t devtmpfs dev /dev 2>/dev/null
+mkdir -p /dev/pts /dev/shm /src /out /cache; mount -t devpts devpts /dev/pts; mount -t tmpfs shm /dev/shm
+for m in virtio_net af_packet virtiofs virtio_rng virtio_blk squashfs overlay; do modprobe $m 2>/dev/null; done
+mount -t virtiofs -o ro src /src
+mount -t virtiofs out /out
+mount -t virtiofs cache /cache
+ip link set lo up; ip link set eth0 up
+udhcpc -i eth0 -q -n -t 20 -T 1 >/dev/null 2>&1 || echo "builder: no network"
+step=$(sed -n 's/.*cifer\.step=\([^ ]*\).*/\1/p' /proc/cmdline)
+echo "builder: $step"
+sh "/src/$step"; code=$?
+echo $code > /out/.status
+sync; umount /out /cache 2>/dev/null
+poweroff -f

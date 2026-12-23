@@ -1,0 +1,20 @@
+[Unit]
+Description=The two doors to Tor
+DefaultDependencies=no
+Before=cifer-session.service
+
+[Service]
+ExecStart=/usr/lib/cifer/wires
+Restart=always
+RestartSec=200ms
+DynamicUser=yes
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateDevices=yes
+RestrictAddressFamilies=AF_INET AF_VSOCK AF_UNIX
+SystemCallFilter=@system-service
+MemoryDenyWriteExecute=yes
+
+[Install]
+WantedBy=multi-user.target

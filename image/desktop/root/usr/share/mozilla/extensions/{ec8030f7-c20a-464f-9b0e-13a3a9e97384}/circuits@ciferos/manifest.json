@@ -1,0 +1,9 @@
+{
+  "manifest_version": 2,
+  "name": "One circuit per site",
+  "description": "Gives every website its own path through Tor, so two sites do not see you arrive by the same path.",
+  "version": "1.0",
+  "browser_specific_settings": { "gecko": { "id": "circuits@ciferos", "strict_min_version": "140.0" } },
+  "permissions": ["proxy", "<all_urls>"],
+  "background": { "scripts": ["background.js"] }
+}

@@ -1,0 +1,15 @@
+#!/bin/sh
+# Switches the network card on and runs Tor. If Tor ever stops, the card goes off and
+# stays off: a crash is either a fault or a failed attack, and both deserve a new machine.
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+down() { killall -q udhcpc; ip link set eth0 down; echo "$1" > /run/cifer/down; exit; }
+
+ip link set eth0 up || down "no network card"
+# It stays to renew the address, because the Mac lends it for an hour. In between it listens to nothing.
+udhcpc -i eth0 -n -t 12 -T 1 -A 1 -s /usr/lib/cifer/lease >/dev/null 2>&1 || down "no address from the Mac"
+if [ -e /run/cifer/wide ]; then
+    nft add element inet wall wide "{ $(id -u tor) }"
+    cp /run/cifer/resolv.conf /etc/resolv.conf
+fi
+tor -f /etc/cifer/torrc --quiet
+down "tor stopped with code $?"

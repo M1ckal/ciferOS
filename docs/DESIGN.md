@@ -1,0 +1,187 @@
+# How ciferOS works
+
+Two small Linux machines and one Mac app. Apple's own hypervisor runs the machines. One of them is there only for Tor. The other is the desktop you work in, and it has no network card. The app stands between them, and it is the only thing that touches your Mac's disk.
+
+```
+ ciferOS.app
+┌─────────────────────────────────────────────────────────────────────┐
+│  bar, dock, Proof, Vault, sealing                                   │
+│                                                                     │
+│  ┌────────────────┐     switchboard      ┌──────────────────┐       │
+│  │ desktop        │  two doors, counted  │ gateway          │       │
+│  │ Debian 13      ├─────────────────────►│ Alpine, Tor      ├───────┼──► Tor ──► the web
+│  │ no card        │  but never read      │ one card, a wall │       │
+│  │ no disk        │                      │ no disk          │       │
+│  └───────┬────────┘                      └────────▲─────────┘       │
+│          │ what you keep                          │ the Vault's own │
+│          ▼                                        │ door            │
+│     sealed in memory ─────────────────────────────┘                 │
+│          │                                                          │
+│          ▼                                                          │
+│     locked files on this Mac                                        │
+└─────────────────────────────────────────────────────────────────────┘
+```
+
+## The machines
+
+| | Gateway | Desktop |
+|---|---|---|
+| System | Alpine 3.25, Tor 0.4.9, lyrebird | Debian 13, 603 packages, labwc, GTK apps |
+| Memory | 256 MB | A quarter of the Mac's, between 3 and 8 GB |
+| Network | One card, on Apple's NAT | None |
+| Disks | None. The whole system is a file in memory | Two, read-only: Debian's own packages without the parts nobody needs, and 1.6 MB with everything ciferOS adds |
+| What is written | Goes to memory | Goes to memory |
+| Talks to | Tor relays | The app |
+
+Both boot the same Alpine kernel. Both close the door behind them: once they are up, no kernel module can be loaded any more. In the desktop no program is setuid, so nothing there can become root by itself.
+
+The app reads the Proof panel's numbers back from the configuration that the hypervisor really runs. They cannot drift from the truth, because nobody types them.
+
+## Wires
+
+There is no network between the machines, not even a private one. They speak over vsock, the hypervisor's own sockets, and a vsock wire can only reach the Mac.
+
+An app in the desktop talks SOCKS to a local port. A small program there ([`wires`](../image/desktop/root/usr/lib/cifer/wires)) opens a wire to the Mac and passes the bytes on. In the app, the [switchboard](../app/Sources/CiferKit/Switchboard.swift) joins that wire to one that leads into the gateway, straight to one of Tor's sockets. It counts bytes and reads none. **Cut the line** closes every pair and refuses new ones. It works even if both machines have been taken over, because it happens in neither.
+
+| Port in the gateway | Leads to | Who can use it |
+|---|---|---|
+| 9150 | Tor, for the browser | The desktop, through the switchboard |
+| 9050 | Tor, for everything else | The desktop, through the switchboard |
+| 9250 | Tor, for CIFER Vault | The Mac only |
+| 9051 | Tor's control port | The Mac only |
+| 9000, 9001, 9002 | Orders, and Tor's memory in and out | The Mac only |
+
+The desktop has two ports that the app calls. On 7001 it is told the time. On 7000, an [agent](../image/desktop/root/usr/lib/cifer/agent) opens windows, lists them, and packs what you keep. The app treats every answer as something a stranger wrote.
+
+## Opening and leaving
+
+1. The gateway starts and loads its [firewall](../image/gateway/root/etc/cifer/wall.nft). If the firewall does not load, the machine powers off. The network card stays off.
+2. You choose a way out. Only then does the app say `go`: the card comes on, and Tor starts.
+3. Apart from the request for an address, only the user that runs Tor may send anything, only by TCP, and never to an address in your local network. With Snowflake, WebTunnel or meek bridges it may also use UDP and look up names, because they need that.
+4. The desktop starts at the same time. It is usable before Tor is ready, and offline until then.
+5. If Tor ever stops, the card goes off and stays off. A crash is either a fault or a failed attack, and both deserve a new machine.
+6. When you leave, the app takes what you chose to keep, then pulls the plug on both machines. **Vanish** skips the first part.
+
+After the Mac has slept, both machines get the right time again, and the gateway renews its address.
+
+## Paths through Tor
+
+Every site in the address bar gets a path of its own. Everything a page loads travels with that page. The browser does this with an add-on that gives each site a random label, new at every start of the browser, and Tor builds a separate circuit for each label. The labels are random because Tor repeats them in its list of circuits, which the app reads to draw the route. So that list does not tell the app which sites you visit. The app passes the names of the sites on to Tor without reading them. What it does see is the titles of open windows, because the dock shows them.
+
+This is stricter than Tor Browser: `a.example.com` and `b.example.com` get different paths. It costs a few more circuits.
+
+Other apps get a separate path for each address and port. CIFER Vault has a door of its own and never shares a path with the desktop.
+
+Tor keeps its entry guards from one start to the next. Drawing new ones each time would sooner or later pick a bad one. The Secure Enclave locks them on the Mac.
+
+## The browser
+
+Firefox ESR from Debian, with [locked settings](../image/desktop/root/usr/lib/firefox-esr/cifer.cfg) and uBlock Origin. No WebRTC, no WebGL, no WebGPU, HTTPS only, resistance to fingerprinting on, UTC, English. It can add no other add-on. Search goes to DuckDuckGo's onion address.
+
+Films play, H.264 included, with FFmpeg's decoders in a sandbox of their own. Sound goes to the Mac through PulseAudio, which starts with the first sound. It has one way out and no microphone.
+
+Left alone, it talks to nobody. The add-on refuses any request that no page and no person asked for, and a check watches an idle browser at the far end of the line to be sure.
+
+It is not Tor Browser. The [threat model](THREAT_MODEL.md#a-website) says what that means.
+
+## Sealing
+
+A session is what you ticked: files, sign-ins, bookmarks, open tabs. The desktop packs it, the app seals it while it streams, and only sealed bytes ever reach the Mac's disk.
+
+```
+age v1 file, for one key of the kind mlkem768x25519
+└─ zstd stream
+   ├─ skippable frame: a card with name, date and counts, padded to 4 KB
+   ├─ the session, a tar archive: about.json, Vault/…, browser/…
+   └─ skippable frame: padding
+```
+
+- **The key** comes from twelve BIP 39 words: the standard seed, and of that the first 32 bytes. It is an age key of the new hybrid kind, so a quantum computer alone does not open what is recorded today.
+- **The size** is rounded up to one of eight steps per doubling, at least 256 KB. That adds 12.5 % at most.
+- **The file name** is random. Dates on the Mac are set to 1 January 2001.
+- **Sealing needs no secret.** The app only needs the public half of the key, so Touch ID is asked for opening, not for sealing.
+- **Opening is suspicious.** A session comes back into a new desktop, and only as files in the Vault folder and a short list of the browser's own files. Links, odd names, settings, certificates, site permissions and anything else are left out, so nothing can wait in there for the next start.
+
+Standard tools open it: `age -d | zstd -dc | tar x`. Zstd skips the card and the padding by itself.
+
+What is kept beyond the Vault folder: text in the editor that was never saved, as `Unsaved notes`, and files elsewhere in the home folder, unless you say no. They come back inside the Vault folder. Hidden files and half-finished downloads are not kept.
+
+Of the browser, its history is never kept, and neither are the tabs, groups and windows you closed. A tab that is open keeps its own way back.
+
+## CIFER Vault
+
+The app speaks to CIFER Vault itself. The desktop never does and never sees the connection's key.
+
+1. Bytes go from the app through a socket file, over a wire to the gateway's port 9250, and through Tor to `app.vault.cifer.network`. The Mac never looks that name up and has no other way there.
+2. TLS 1.3 runs from the app to the server. The gateway and Tor's relays see noise.
+3. You approve the connection inside CIFER Vault, for one room, for 8 or 24 hours. The token is sealed with your own key.
+4. Files up to 48 MB go in one piece, larger ones in several. CIFER Vault accepts 50 MB per file.
+
+CIFER Vault encrypts such uploads [on its server](https://ai-vault.cifer.network/privacy.html). That is good, but it means the server sees the bytes first. This is why ciferOS seals before anything leaves.
+
+If sending fails, the sealed file stays on the Mac, and the app says so.
+
+## What stays on the Mac
+
+All in `~/Library/Application Support/ciferOS`, in a folder only you can open:
+
+| File | What | Locked by |
+|---|---|---|
+| `Sealed/<id>.age` | A session. While it is being sealed it is called `<id>.half`, and a crash can leave that until the next start | Your twelve words |
+| `Sealed/<id>.card` | Its label: name, date, how much is in it, and its place in the Vault | Your twelve words |
+| `Sealed with an older key` | The same, set aside when you started with a new key | The older twelve words |
+| `key` | The twelve words | The Secure Enclave, and your finger or password. Beside them in plain text: the public half of the key, and whether you wrote the words down |
+| `link.age` | The connection to CIFER Vault | Your twelve words |
+| `guards` | Tor's entry guards | The Secure Enclave |
+| `route.json` | Tor, bridge or offline, your bridge lines, and whether the window hides from screenshots | Nothing. It is plain text |
+
+For each connection to CIFER Vault the app also makes a socket file in the Mac's temporary folder. It is gone as soon as the connection stands.
+
+## A limit that shaped it
+
+Apple runs each machine in a process that may hold 256 open files, and the process ends when it needs one more. Every wire costs one, and two while it opens. A web page could open enough connections to end your desktop. So there are never more than 104 wires, never more than 16 opening at once, and the browser holds at most 64 connections. Whoever comes later waits a moment.
+
+## Building
+
+`./build.sh` needs Apple's compiler and nothing else. It boots a small Linux in memory, and that machine builds the other two.
+
+- **Alpine's base system** is pinned by hash. It holds Alpine's keys, and they vouch for the kernel and every package.
+- **Debian's packages** are checked with Debian's keys. No package comes from anywhere else.
+- **The system files repeat.** Building the same packages twice gives the same kernel, gateway and desktop, byte for byte.
+- **A new build does not end an open evening.** It is made beside the old app and swapped in at the end.
+- **What ciferOS adds** lies in a disk of its own, so it can be read in one go: see [`image/desktop/root`](../image/desktop/root).
+
+## Testing
+
+`./build.sh test` never touches the real Tor network. It starts a third machine with a Tor network of its own, a name server and a few web sites, and plugs the gateway into that. A tap in the cable sees every packet the gateway sends.
+
+CIFER Vault is played by a [stand-in](../tests/mock-vault.mjs) that answers the way the real one does and is strict about every request. Version 0.1 was tested with CIFER Vault's own server code as well, which is not public. The tests need [Node](https://nodejs.org).
+
+| Suite | What it does |
+|---|---|
+| `units` | Age files, words, padding, the Vault's answers, and a whole conversation with it |
+| `plain` | The app you use takes no orders from the tests. The build that does answers the same questions the other way round. The machines are the same in both: they know a few test orders, and refuse them unless the tests started them |
+| `signed` | Eleven ways to tamper with a kernel package. All are refused |
+| `age` | Seals here, opens with the official age tool, and the other way round |
+| `sdk` | Checks the stand-in against CIFER's own SDK, if you have it |
+| `gateway` | Tries to get out of the gateway as everybody but Tor, then ends Tor. Watches the cable |
+| `bridge` | Connects through an obfs4 bridge. The cable must see that one address and nothing else, also when the bridge is dead |
+| `memory` | Tor's guards come back after a restart, and a memory that is broken does no harm |
+| `desktop` | Tries to get out of the desktop, watches an idle browser, plays two films, seals and opens |
+| `life` | Sleeping, a crash of its helper, many connections at once, the line cut |
+| `hostile` | A desktop that lies to the Mac: floods, forged answers, nested JSON |
+| `app` | Six evenings with the real app, and whether the screen says what is true |
+| `nat` | The real network card instead of the cable. Only when you ask for it (`tests/run.sh build/work nat`), because it makes one connection to 1.1.1.1 |
+
+## Where things are
+
+| | |
+|---|---|
+| [`app/Sources/CiferKit`](../app/Sources/CiferKit) | Machines, wires, Tor, sealing, CIFER Vault |
+| [`app/Sources/ciferOS`](../app/Sources/ciferOS) | What you see |
+| [`app/Sources/ciferctl`](../app/Sources/ciferctl) | The build's tool, and the attacks |
+| [`image/gateway`](../image/gateway) | The gateway |
+| [`image/desktop`](../image/desktop) | The desktop |
+| [`image/testnet`](../image/testnet) | The private Tor network |
+| [`tests`](../tests) | What `./build.sh test` runs |
+| [`tools`](../tools) | The key without ciferOS, and what drew the icon, the pictures and the map |

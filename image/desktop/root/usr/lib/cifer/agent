@@ -1,0 +1,308 @@
+#!/usr/bin/python3 -I
+"""The desktop's half of the conversation with the Mac.
+
+The Mac draws the bar, the dock and everything about the vault. This small service opens
+windows, tells the Mac which ones exist, and packs or unpacks what the person wants to keep.
+It listens on one wire that only the Mac can reach. The Mac treats every answer as untrusted.
+"""
+import asyncio
+import json
+import os
+import pathlib
+import shutil
+import signal
+import socket
+import struct
+import subprocess
+import sys
+
+sys.path.insert(0, '/usr/lib/cifer')
+import keep      # noqa: E402  what survives, and how it is packed
+import leaktest  # noqa: E402  the checks behind the Proof panel
+
+HOME = pathlib.Path.home()
+VAULT = HOME / 'Vault'
+PROFILE = keep.PROFILE
+PORT = 7000
+MAC = 2
+TESTING = 'cifer.test=1' in pathlib.Path('/proc/cmdline').read_text().split()
+
+FIREFOX = ['firefox-esr', '--profile', str(PROFILE)]
+APPS = {
+    'browser': FIREFOX,
+    'files': ['nautilus', '--new-window', str(HOME)],
+    'notes': ['gnome-text-editor', '--new-window'],
+    'passwords': ['secrets'],
+    'terminal': ['foot'],
+    'cleaner': ['metadata-cleaner'],
+    'redact': ['obfuscate'],
+}
+IDS = {  # the name a window gives itself, and the dock icon it belongs to
+    'firefox-esr': 'browser', 'firefox': 'browser', 'org.gnome.Nautilus': 'files', 'org.gnome.TextEditor': 'notes',
+    'org.gnome.World.Secrets': 'passwords', 'foot': 'terminal', 'fr.romainvigier.MetadataCleaner': 'cleaner',
+    'com.belmoussaoui.Obfuscate': 'redact', 'org.gnome.Loupe': 'images', 'org.gnome.Papers': 'papers',
+}
+
+
+class Windows:
+    """A small Wayland client. It watches the list of windows, and can focus, resize and close them."""
+    MANAGER = 'zwlr_foreign_toplevel_manager_v1'
+
+    def __init__(self, changed):
+        self.changed, self.all, self.kinds = changed, {}, {1: 'display', 2: 'registry'}
+        self.seat, self.next, self.due = None, 3, None
+
+    async def run(self):
+        path = os.path.join(os.environ['XDG_RUNTIME_DIR'], os.environ['WAYLAND_DISPLAY'])
+        self.read, self.write = await asyncio.open_unix_connection(path)
+        self.send(1, 1, struct.pack('=I', 2))
+        while True:
+            target, word = struct.unpack('=II', await self.read.readexactly(8))
+            body = await self.read.readexactly((word >> 16) - 8)
+            self.event(target, word & 0xffff, body)
+
+    def send(self, target, op, body=b''):
+        self.write.write(struct.pack('=II', target, (len(body) + 8) << 16 | op) + body)
+
+    @staticmethod
+    def text(body, at=0):
+        n = struct.unpack_from('=I', body, at)[0]
+        return body[at + 4:at + 3 + n].decode('utf-8', 'replace')
+
+    def bind(self, name, interface, version, kind):
+        raw = interface.encode() + b'\0'
+        raw = struct.pack('=I', len(raw)) + raw + b'\0' * (-len(raw) % 4)
+        self.kinds[self.next] = kind
+        self.send(2, 0, struct.pack('=I', name) + raw + struct.pack('=II', version, self.next))
+        self.next += 1
+        return self.next - 1
+
+    def event(self, target, op, body):
+        kind = self.kinds.get(target)
+        if kind == 'registry' and op == 0:
+            name, interface = struct.unpack_from('=I', body)[0], self.text(body, 4)
+            if interface == 'wl_seat' and self.seat is None:
+                self.seat = self.bind(name, interface, 1, 'seat')
+            elif interface == self.MANAGER:
+                self.bind(name, interface, 3, 'manager')
+        elif kind == 'manager' and op == 0:
+            new = struct.unpack('=I', body)[0]
+            self.kinds[new] = 'window'
+            self.all[new] = {'key': new, 'title': '', 'id': '', 'states': ()}
+        elif kind == 'window':
+            w = self.all[target]
+            if op == 0:
+                w['title'] = self.text(body)
+            elif op == 1:
+                w['id'] = self.text(body)
+            elif op == 4:
+                n = struct.unpack_from('=I', body)[0]
+                w['states'] = struct.unpack_from('=%dI' % (n // 4), body, 4)
+            elif op == 5:
+                self.tell()
+            elif op == 6:
+                self.send(target, 7)
+                del self.all[target], self.kinds[target]
+                self.tell()
+
+    def tell(self):  # many small changes become one message
+        if not self.due:
+            self.due = asyncio.get_running_loop().call_later(0.03, self.flush)
+
+    def flush(self):
+        self.due = None
+        self.changed(self.list())
+
+    def list(self):
+        return [{'key': w['key'], 'app': IDS.get(w['id'], w['id'])[:80], 'title': w['title'][:200],
+                 'maximized': 0 in w['states'], 'minimized': 1 in w['states'],
+                 'active': 2 in w['states'], 'fullscreen': 3 in w['states']} for w in self.all.values()]
+
+    def act(self, key, what):
+        if key not in self.all:
+            raise ValueError('no such window')
+        if what == 'focus':
+            self.send(key, 3)
+            self.send(key, 4, struct.pack('=I', self.seat))
+        else:
+            self.send(key, {'maximize': 0, 'restore': 1, 'minimize': 2, 'close': 5}[what])
+
+
+class Agent:
+    def __init__(self):
+        self.listeners = set()
+        self.windows = Windows(lambda w: self.tell({'event': 'windows', 'windows': w}))
+        self.clip = None
+
+    def tell(self, message):
+        raw = json.dumps(message).encode() + b'\n'
+        for w in list(self.listeners):
+            w.write(raw)
+
+    def spawn(self, argv, **env):
+        # Where an app starts is where it offers to save. Only the terminal is at home at home.
+        return subprocess.Popen(argv, cwd=HOME if argv[0] == 'foot' else VAULT, start_new_session=True, stdin=subprocess.DEVNULL,
+                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env={**os.environ, **env})
+
+    async def run(self, *argv, data=None, wait=20):
+        p = await asyncio.create_subprocess_exec(*argv, stdin=subprocess.PIPE if data is not None else subprocess.DEVNULL,
+                                                 stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+        try:
+            out, _ = await asyncio.wait_for(p.communicate(data), wait)
+        except asyncio.TimeoutError:
+            p.kill()
+            raise ValueError(argv[0] + ' did not finish')
+        return p.returncode, out
+
+    # What the Mac can ask for. Nothing else is possible over this wire.
+
+    async def do_hello(self, m):
+        return {'desktop': 1, 'windows': self.windows.list()}
+
+    async def do_open(self, m):
+        argv = list(APPS[m['app']])
+        if m['app'] == 'browser' and m.get('url'):
+            url = str(m['url'])
+            if not url.startswith(('https://', 'http://')):
+                raise ValueError('not a web address')
+            argv += ['--new-tab', url]
+        self.spawn(argv)
+
+    async def do_window(self, m):
+        self.windows.act(int(m['key']), m['act'])
+
+    async def do_display(self, m):
+        w, h, scale = int(m['width']), int(m['height']), float(m['scale'])
+        _, out = await self.run('wlr-randr')
+        name = out.decode().split(' ', 1)[0]
+        code, _ = await self.run('wlr-randr', '--output', name, '--custom-mode', '%dx%d' % (w, h), '--scale', '%g' % scale)
+        if code:
+            raise ValueError('the screen refused %dx%d' % (w, h))
+
+    async def do_paste(self, m):
+        """Text from the Mac, for one paste. It is forgotten after that, or after a minute."""
+        if self.clip and self.clip.poll() is None:
+            self.clip.terminate()
+        self.clip = p = subprocess.Popen(['wl-copy', '--foreground', '--paste-once', '--type', 'text/plain;charset=utf-8'], stdin=subprocess.PIPE)
+        p.stdin.write(str(m['text']).encode())
+        p.stdin.close()
+        asyncio.get_running_loop().call_later(60, lambda: p.poll() is None and p.terminate())
+
+    async def do_copy(self, m):
+        _, out = await self.run('wl-paste', '--no-newline', '--type', 'text', wait=3)
+        return {'text': out[:1 << 20].decode('utf-8', 'replace')}
+
+    async def do_identity(self, m):
+        """A new browser: every tab, cookie and cache entry of the old one is gone."""
+        await self.quit_browser()
+        shutil.rmtree(PROFILE, ignore_errors=True)
+        keep.fresh_profile()
+        if m.get('open', True):
+            self.spawn(FIREFOX)
+
+    async def quit_browser(self):
+        for sig, patience in ((signal.SIGTERM, 40), (signal.SIGKILL, 20)):
+            pids = keep.browser_pids()
+            if not pids:
+                return
+            for p in pids:
+                try:
+                    os.kill(p, sig)
+                except ProcessLookupError:
+                    pass
+            for _ in range(patience):
+                await asyncio.sleep(0.1)
+                if not keep.browser_pids():
+                    return
+
+    async def do_keepable(self, m):
+        return await asyncio.to_thread(keep.summary)
+
+    async def do_leaktest(self, m):
+        loop = asyncio.get_running_loop()
+        say = lambda check: loop.call_soon_threadsafe(self.tell, {'event': 'leak', 'check': check})
+        return {'checks': await asyncio.to_thread(leaktest.run, say, m.get('page'))}
+
+    async def do_shot(self, m):  # exists only on machines started by the tests
+        if not TESTING:
+            raise ValueError('not here')
+        _, png = await self.run('grim', '-l', '1', '-')
+        import base64
+        return {'png': base64.b64encode(png).decode()}
+
+    async def do_shell(self, m):  # same: the attack script needs a foothold, people do not
+        if not TESTING:
+            raise ValueError('not here')
+        code, out = await self.run('/bin/bash', '-c', m['run'], wait=float(m.get('wait', 20)))
+        return {'code': code, 'out': out.decode('utf-8', 'replace')}
+
+    # Two orders are followed by raw bytes instead of a line of text.
+
+    async def pack(self, m, write):
+        write.write(b'{"ok":true}\n')
+        self.packed, sent = None, 0
+        p = await asyncio.create_subprocess_exec('/usr/lib/cifer/keep.py', 'pack', *m['what'], stdout=subprocess.PIPE)
+        while chunk := await p.stdout.read(1 << 18):
+            write.write(chunk)
+            sent += len(chunk)
+            await write.drain()
+        self.packed = {'whole': await p.wait() == 0, 'sent': sent}
+
+    async def do_packed(self, m):  # a stream that just stops looks finished, so the Mac asks
+        return self.packed
+
+    async def unpack(self, m, read, write):
+        await self.quit_browser()
+        p = await asyncio.create_subprocess_exec('/usr/lib/cifer/keep.py', 'unpack', stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+        while chunk := await read.read(1 << 18):
+            p.stdin.write(chunk)
+            await p.stdin.drain()
+        p.stdin.close()
+        out = await p.stdout.read()
+        write.write((out if await p.wait() == 0 else b'{"error":"the sealed session did not open"}') + b'\n')
+
+    async def serve(self, read, write):
+        if write.get_extra_info('peername')[0] != MAC:
+            return write.close()
+        try:
+            while line := await read.readline():
+                m = json.loads(line)
+                if m['do'] == 'pack':
+                    await self.pack(m, write)
+                    break
+                if m['do'] == 'unpack':
+                    await self.unpack(m, read, write)
+                    break
+                if m['do'] == 'hello':
+                    self.listeners.add(write)
+                asyncio.ensure_future(self.answer(m, write))
+        except (ConnectionError, ValueError, KeyError):
+            pass
+        finally:
+            self.listeners.discard(write)
+            try:
+                await write.drain()
+                write.close()
+            except ConnectionError:
+                pass
+
+    async def answer(self, m, write):
+        try:
+            reply = await getattr(self, 'do_' + m['do'])(m) or {}
+            reply['ok'] = True
+        except Exception as e:  # noqa: BLE001  one bad order must not end the conversation
+            reply = {'error': str(e) or type(e).__name__}
+        write.write(json.dumps({'id': m.get('id'), **reply}).encode() + b'\n')
+
+    async def main(self):
+        VAULT.mkdir(exist_ok=True)
+        keep.fresh_profile()
+        s = socket.socket(socket.AF_VSOCK, socket.SOCK_STREAM)
+        s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        s.bind((socket.VMADDR_CID_ANY, PORT))
+        server = await asyncio.start_server(self.serve, sock=s, limit=4 << 20)
+        async with server:
+            await self.windows.run()
+
+
+asyncio.run(Agent().main())

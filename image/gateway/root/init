@@ -1,0 +1,44 @@
+#!/bin/busybox sh
+# The gateway's first process. The whole machine is this RAM image: no disk is attached,
+# so there is nothing to wipe when it stops.
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+/bin/busybox --install -s 2>/dev/null
+mount -t proc -o nosuid,nodev,noexec,hidepid=2 proc /proc
+mount -t sysfs -o nosuid,nodev,noexec sys /sys
+mount -t devtmpfs -o nosuid,noexec dev /dev 2>/dev/null
+mkdir -p /run; mount -t tmpfs -o nosuid,nodev,mode=755 run /run
+say() { echo "gateway: $*" > /dev/kmsg; }
+die() { say "$*"; poweroff -f; }
+
+while read -r m; do modprobe "$m" 2>/dev/null; done < /etc/cifer/modules
+hostname gateway
+
+# 1. The wall. No wall, no machine.
+nft -f /etc/cifer/wall.nft || die "the firewall did not load"
+for s in kernel.kptr_restrict=2 kernel.dmesg_restrict=1 kernel.unprivileged_bpf_disabled=2 \
+         kernel.yama.ptrace_scope=3 net.ipv4.ip_forward=0 net.ipv4.tcp_timestamps=0 \
+         net.ipv4.conf.all.accept_redirects=0 net.ipv4.conf.all.send_redirects=0 \
+         net.ipv4.icmp_echo_ignore_all=1 fs.protected_symlinks=1 fs.protected_hardlinks=1 \
+         kernel.kexec_load_disabled=1; do sysctl -qw "$s" 2>/dev/null; done
+echo 1 > /proc/sys/kernel/modules_disabled
+
+# 2. The doors. They exist before Tor does; until Tor answers they lead nowhere.
+ip link set lo up
+mkdir -p /run/cifer
+install -d -o tor -g tor -m 750 /run/tor
+install -d -o tor -g tor -m 700 /var/lib/tor
+wire() { # port, socket: a wire from the Mac to one of Tor's sockets
+    su -s /bin/sh wire -c "exec socat -t 60 VSOCK-LISTEN:$1,reuseaddr,fork,backlog=128 UNIX-CONNECT:$2" >/dev/null 2>&1 &
+}
+wire 9150 /run/tor/browser
+wire 9050 /run/tor/apps
+wire 9250 /run/tor/vault
+wire 9051 /run/tor/control
+serve() { socat -t 60 "VSOCK-LISTEN:$1,reuseaddr,fork" "EXEC:$2" >/dev/null 2>&1 & }
+serve 9000 /usr/lib/cifer/control
+serve 9001 /usr/lib/cifer/memory-in
+serve 9002 /usr/lib/cifer/memory-out
+say ready
+
+# 3. Wait. Nothing touches the network until the person at the Mac says so.
+while :; do wait; sleep 1; done

@@ -1,0 +1,98 @@
+#!/bin/busybox sh
+# A pretend internet in one machine: four Tor directory authorities, four exits, a bridge, a name
+# server, and one website at an address only this network knows.
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+/bin/busybox --install -s; /bin/busybox-extras --install -s 2>/dev/null
+mount -t proc proc /proc; mount -t sysfs sys /sys; mount -t devtmpfs dev /dev 2>/dev/null; mount -t tmpfs run /run
+for m in virtio_net af_packet virtio_rng vsock vmw_vsock_virtio_transport; do modprobe $m 2>/dev/null; done
+hostname testnet; ulimit -n 65536
+ip link set lo up; ip link set eth0 up
+ip addr add 198.51.100.1/24 dev eth0
+# Relays live at addresses that belong to eight countries, so the route map has something to draw.
+# Nothing here can reach the real owners: this machine's only cable ends at the gateway under test.
+at() { set -- $1 5.9.12.21 145.220.7.22 171.25.193.23 130.59.31.24 163.172.40.25 95.216.88.26 82.221.139.27 86.59.21.28; shift $1; echo $1; }
+for i in 1 2 3 4 5 6 7 8; do ip addr add $(at $i)/32 dev lo; done
+for i in 5 6 9; do ip addr add 203.0.113.$i/32 dev lo; done
+N=/run/net; mkdir -p $N; chmod 755 $N
+# The website, and the name server that also leases the gateway its address.
+httpd -h /www -p 203.0.113.5:80
+dnsmasq --keep-in-foreground --no-resolv --no-hosts --log-queries --log-facility=$N/dns.log \
+    --address=/web.test/203.0.113.5 --address=/app.vault.cifer.network/203.0.113.6 --dhcp-range=198.51.100.10,198.51.100.90,255.255.255.0,12h \
+    --dhcp-option=option:router,198.51.100.1 --dhcp-option=option:dns-server,198.51.100.1 --interface=eth0 --interface=lo --bind-interfaces &
+echo "nameserver 127.0.0.1" > /etc/resolv.conf
+# Visitors of CIFER Vault's name get the stand-in that runs on the Mac doing the test.
+socat TCP-LISTEN:443,bind=203.0.113.6,reuseaddr,fork VSOCK-CONNECT:2:8443 2>/dev/null &
+
+common='TestingTorNetwork 1
+AssumeReachable 1
+PathsNeededToBuildCircuits 0.67
+ServerDNSDetectHijacking 0
+ServerDNSTestAddresses
+DisableDebuggerAttachment 0
+SocksPort 0
+ExitPolicyRejectPrivate 0
+ContactInfo nobody'
+: > $N/authorities
+for i in 1 2 3 4; do
+    d=$N/$i; mkdir -p $d/keys; a=$(at $i)
+    ( cd $d/keys && echo test | tor-gencert --create-identity-key -m 12 -a $a:7000 --passphrase-fd 0 >/dev/null 2>&1 )
+    chown -R tor $d; chmod 700 $d $d/keys
+    printf 'User tor\nDataDirectory %s\nAddress %s\nOutboundBindAddress %s\nORPort %s:5000\nDirPort %s:7000\nNickname auth%s\n%s\n' $d $a $a $a $a $i "$common" > $d.rc
+    cat >> $d.rc <<'RC'
+AuthoritativeDirectory 1
+V3AuthoritativeDirectory 1
+TestingV3AuthInitialVotingInterval 10
+TestingV3AuthInitialVoteDelay 2
+TestingV3AuthInitialDistDelay 2
+V3AuthVotingInterval 20
+V3AuthVoteDelay 4
+V3AuthDistDelay 4
+V3AuthNIntervalsValid 20
+TestingDirAuthVoteExit *
+TestingDirAuthVoteHSDir *
+TestingDirAuthVoteGuard *
+TestingMinExitFlagThreshold 0
+RC
+    v3=$(sed -n 's/^fingerprint //p' $d/keys/authority_certificate)
+    fp=$(tor -f $d.rc --ignore-missing-torrc --quiet --DirAuthority "x orport=1 no-v2 v3ident=$v3 1.2.3.4:1 ffffffffffffffffffffffffffffffffffffffff" --list-fingerprint 2>/dev/null | sed -n 's/^auth[0-9]* //p' | tr -d ' ')
+    echo "DirAuthority auth$i orport=5000 no-v2 v3ident=$v3 $a:7000 $fp" >> $N/authorities
+done
+for i in 5 6 7 8; do
+    d=$N/$i; mkdir -p $d; chown tor $d; chmod 700 $d; a=$(at $i)
+    printf 'User tor\nDataDirectory %s\nAddress %s\nOutboundBindAddressOR %s\nORPort %s:5000\nNickname exit%s\nExitRelay 1\nExitPolicy accept *:*\n%s\n' $d $a $a $a $i "$common" > $d.rc
+done
+for i in 1 2 3 4 5 6 7 8; do
+    cat $N/authorities >> $N/$i.rc
+    # In its first half minute this network does not know all of its own relays yet, and an exit would turn
+    # away whoever comes through one it has not heard of. The real network is never that young.
+    # Exits also write down why a visit failed. Nobody real is behind these names.
+    printf 'Log notice file %s/log\nLog [edge,protocol]info file %s/edge\nSafeLogging 0\nProtocolWarnings 1\nRefuseUnknownExits 0\n' $N/$i $N/$i >> $N/$i.rc
+    tor -f $N/$i.rc --hush >> $N/errors 2>&1 &
+done
+# A bridge: a relay on no list, whose conversation looks like noise.
+d=$N/9; mkdir -p $d; chown tor $d; chmod 700 $d
+cat > $d.rc <<RC
+User tor
+DataDirectory $d
+Address 203.0.113.9
+OutboundBindAddressOR 203.0.113.9
+ORPort 203.0.113.9:5001
+Nickname bridge
+BridgeRelay 1
+BridgeDistribution none
+PublishServerDescriptor 0
+ExtORPort auto
+ServerTransportPlugin obfs4 exec /usr/bin/lyrebird
+ServerTransportListenAddr obfs4 203.0.113.9:9443
+$common
+$(cat $N/authorities)
+Log notice file $d/log
+RC
+( /usr/lib/cifer/whole; exec tor -f $d.rc --hush >> $N/errors 2>&1 ) &
+( echo "TestingTorNetwork 1"; cat $N/authorities; echo "." ) > $N/client
+socat -t 60 VSOCK-LISTEN:8000,reuseaddr,fork EXEC:/usr/lib/cifer/client &
+socat -t 60 VSOCK-LISTEN:8003,reuseaddr,fork EXEC:/usr/lib/cifer/bridge &     # the bridge's line, as its owner would mail it
+socat VSOCK-LISTEN:8001,reuseaddr,fork "SYSTEM:tail -n 4 $N/dns.log $N/errors $N/*/log; tail -n 25 $N/[5678]/edge" &
+socat VSOCK-LISTEN:8002,reuseaddr,fork EXEC:/usr/lib/cifer/names &      # every name anybody looked up
+echo "testnet: up" > /dev/kmsg
+while :; do wait; sleep 1; done

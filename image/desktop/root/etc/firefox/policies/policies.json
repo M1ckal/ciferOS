@@ -1,0 +1,103 @@
+{
+  "policies": {
+    "DisableAppUpdate": true,
+    "DisableFeedbackCommands": true,
+    "DisableFirefoxAccounts": true,
+    "DisableFirefoxScreenshots": true,
+    "DisableFirefoxStudies": true,
+    "DisablePocket": true,
+    "DisableSetDesktopBackground": true,
+    "DisableSystemAddonUpdate": true,
+    "DisableTelemetry": true,
+    "DontCheckDefaultBrowser": true,
+    "NoDefaultBookmarks": true,
+    "OverrideFirstRunPage": "",
+    "OverridePostUpdatePage": "",
+    "ExtensionUpdate": false,
+    "SkipTermsOfUse": true,
+    "GenerativeAI": {
+      "Enabled": false,
+      "Locked": true
+    },
+    "UserMessaging": {
+      "ExtensionRecommendations": false,
+      "FeatureRecommendations": false,
+      "UrlbarInterventions": false,
+      "SkipOnboarding": true,
+      "MoreFromMozilla": false,
+      "FirefoxLabs": false,
+      "Locked": true
+    },
+    "SearchEngines": {
+      "Add": [
+        {
+          "Name": "DuckDuckGo Onion",
+          "Alias": "ddg",
+          "Method": "GET",
+          "Description": "Search without leaving the Tor network",
+          "URLTemplate": "https://duckduckgogg42xjoc72x3sjasowoarfbgcmvfimaftt6twagswzczad.onion/?q={searchTerms}"
+        }
+      ],
+      "Default": "DuckDuckGo Onion",
+      "Remove": [
+        "Google",
+        "Bing",
+        "eBay",
+        "Amazon.com",
+        "Wikipedia (en)",
+        "Perplexity",
+        "Ecosia",
+        "Qwant"
+      ]
+    },
+    "3rdparty": {
+      "Extensions": {
+        "uBlock0@raymondhill.net": {
+          "userSettings": [
+            [
+              "autoUpdate",
+              "false"
+            ],
+            [
+              "uiTheme",
+              "dark"
+            ],
+            [
+              "showIconBadge",
+              "false"
+            ],
+            [
+              "suspendUntilListsAreLoaded",
+              "true"
+            ]
+          ],
+          "toOverwrite": {
+            "filterLists": [
+              "user-filters",
+              "ublock-filters",
+              "ublock-badware",
+              "ublock-privacy",
+              "ublock-unbreak",
+              "ublock-quick-fixes",
+              "easylist",
+              "easyprivacy",
+              "urlhaus-1"
+            ]
+          }
+        }
+      }
+    },
+    "ExtensionSettings": {
+      "*": {
+        "installation_mode": "blocked",
+        "blocked_install_message": "Every add-on makes you easier to recognise. This browser has the two it needs."
+      },
+      "uBlock0@raymondhill.net": {
+        "installation_mode": "allowed"
+      },
+      "circuits@ciferos": {
+        "installation_mode": "allowed"
+      }
+    }
+  }
+}

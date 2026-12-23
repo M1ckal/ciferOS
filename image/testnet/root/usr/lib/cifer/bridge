@@ -1,0 +1,5 @@
+#!/bin/sh
+# The line people type in to use this network's bridge.
+d=/run/net/9; n=0
+until [ -s $d/pt_state/obfs4_bridgeline.txt ] && [ -s $d/fingerprint ] || [ $n -ge 200 ]; do n=$((n+1)); sleep 0.25; done
+echo "Bridge obfs4 203.0.113.9:9443 $(cut -d' ' -f2 $d/fingerprint) $(sed -n 's/^Bridge.*\(cert=.*\)/\1/p' $d/pt_state/obfs4_bridgeline.txt)"

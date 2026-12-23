@@ -1,0 +1,4 @@
+#!/bin/sh
+# Answers after six seconds, to keep a connection busy.
+sleep 6
+printf "Content-Type: text/plain\r\n\r\nok\n"

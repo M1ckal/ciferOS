@@ -1,0 +1,13 @@
+#!/bin/sh
+# Applies the address the Mac lends, and lets go of it when the Mac takes it back.
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+echo "$1 $ip $lease" >> /run/cifer/leases
+case "$1" in
+deconfig) ip addr flush dev "$interface";;
+bound|renew)
+    ip addr show dev "$interface" | grep -q " $ip/${mask:-24} " && exit 0      # still ours: leave Tor's connections alone
+    ip addr flush dev "$interface"
+    ip addr add "$ip/${mask:-24}" dev "$interface"
+    ip route add default via "${router%% *}" dev "$interface"
+    echo "nameserver ${dns%% *}" > /run/cifer/resolv.conf;;
+esac

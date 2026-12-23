@@ -1,0 +1,3 @@
+# On Apple's European keyboards the key left of 1 and the key right of Shift report each other's names.
+# The Mac knows which keyboard it has and says so when it starts this machine.
+SUBSYSTEM=="input", KERNEL=="event*", ATTRS{name}=="Apple Inc. Virtual USB Keyboard", IMPORT{cmdline}="cifer_iso", ENV{KEYBOARD_KEY_70035}="102nd", ENV{KEYBOARD_KEY_70064}="grave", RUN{builtin}+="keyboard"

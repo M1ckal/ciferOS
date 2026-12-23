@@ -1,0 +1,4 @@
+#!/bin/sh
+# Hands the Mac what Tor wants to remember: its entry guards and the public relay list.
+# Keeping the same guards is safer than drawing new ones on every start.
+cd /var/lib/tor && exec su -s /bin/sh tor -c 'exec tar cf - $(ls state cached-certs cached-microdesc-consensus cached-microdescs cached-microdescs.new 2>/dev/null)'

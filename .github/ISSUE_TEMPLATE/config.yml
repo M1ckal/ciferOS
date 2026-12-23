@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: A security problem
+    url: https://github.com/M1ckal/ciferOS/security/advisories/new
+    about: A private form. Only the people who look after ciferOS can read it.

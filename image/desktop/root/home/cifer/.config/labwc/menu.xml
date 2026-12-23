@@ -1,0 +1,11 @@
+<?xml version="1.0"?>
+<!-- The menu behind a right click on a title bar. There is none behind the wallpaper, see rc.xml. -->
+<openbox_menu>
+  <menu id="client-menu">
+    <item label="Minimize"><action name="Iconify"/></item>
+    <item label="Zoom"><action name="ToggleMaximize"/></item>
+    <item label="Keep on top"><action name="ToggleAlwaysOnTop"/></item>
+    <separator/>
+    <item label="Close"><action name="Close"/></item>
+  </menu>
+</openbox_menu>

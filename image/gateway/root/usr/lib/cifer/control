@@ -1,0 +1,80 @@
+#!/bin/sh
+# Orders from the Mac, one per line. The desktop machine has no way to reach this.
+#   route direct
+#   route bridge            then lines: bridge <a bridge line>
+#   go                      switch the card on and start Tor
+#   status                  one word: waiting, running or down
+#   refused                 how many packets the wall has stopped
+#   log                     Tor's own notices, addresses scrubbed by Tor
+#   time 1767225600         what time it is, and is the address still ours: a machine stands still while the Mac sleeps
+#   clock                   what time the gateway thinks it is
+#   rest                    stop Tor for good: it writes down its guards, and the card goes off
+# Five more are for the tests: testnet, breakin, killtor, reach, lease. The app people use never sends them, and they are
+# refused unless the tests started this machine, with a mark on its kernel line.
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+new=/run/cifer/route.new
+# Letters, digits and what addresses are made of. The Mac's side allows exactly the same (Bridges in Gateway.swift).
+word() { case "$1" in *[!A-Za-z0-9.:/_=,+?%~\&@\ \[\]-]*|'') return 1;; esac; }
+
+while read -r verb rest; do
+    case "$verb" in
+    route)
+        : > $new
+        case "$rest" in
+        direct) printf 'Sandbox 1\nNoExec 1\nReachableAddresses *:*\n' >> $new; echo ok;;
+        bridge) printf 'UseBridges 1\nClientTransportPlugin obfs4,meek_lite,snowflake,webtunnel exec /usr/bin/lyrebird\n' >> $new; echo ok;;
+        *) echo no;;
+        esac;;
+    bridge)
+        if word "$rest"; then
+            echo "Bridge $rest" >> $new
+            case "$rest" in snowflake*|webtunnel*|meek_lite*) touch /run/cifer/wide;; esac
+            echo ok
+        else echo no; fi;;
+    testnet)
+        # Only a machine started with this mark on its kernel line may join a private test network.
+        if grep -q 'cifer\.testnet=1' /proc/cmdline && word "$rest"; then echo "$rest" >> $new; echo ok; else echo no; fi;;
+    go)
+        [ -s $new ] || { echo no; continue; }
+        [ -e /run/cifer/up ] && { echo already; continue; }
+        mv $new /run/cifer/route; touch /run/cifer/up
+        setsid /usr/lib/cifer/go </dev/null >/dev/null 2>&1 &
+        echo ok;;
+    status)
+        if [ -e /run/cifer/down ]; then echo "down $(cat /run/cifer/down)"
+        elif [ -S /run/tor/control ]; then echo running
+        elif [ -e /run/cifer/up ]; then echo starting
+        else echo waiting; fi;;
+    refused) nft list counter inet wall refused | sed -n 's/.*packets \([0-9]*\).*/\1/p';;
+    time) case "$rest" in *[!0-9]*|'') echo no;; *) date -s "@$rest" >/dev/null 2>&1 && echo ok || echo no; killall -q -USR1 udhcpc;; esac;;
+    clock) date +%s;;
+    rest)
+        # Asked at Tor's own door, not by a signal: with its sandbox on, musl leaves Tor's signal mask to chance.
+        printf 'AUTHENTICATE\r\nSIGNAL HALT\r\n' | socat -t 2 - UNIX-CONNECT:/run/tor/control >/dev/null 2>&1
+        n=0; while [ -e /run/cifer/up ] && [ ! -e /run/cifer/down ] && [ $n -lt 40 ]; do n=$((n+1)); sleep 0.05; done
+        echo ok;;
+    log) cat /run/tor/log 2>/dev/null; echo .;;
+    breakin|killtor)
+        # Only on a test machine: play the intruder.
+        if ! grep -q 'cifer\.testnet=1' /proc/cmdline; then echo no
+        elif [ "$verb" = killtor ]; then kill -9 $(pidof tor); echo ok
+        else
+            for u in root wire nobody; do for c in 'nc 198.51.100.1 80' 'nc 203.0.113.5 80' \
+                'nslookup web.test 198.51.100.1' 'ping -c 1 198.51.100.1'; do
+                su -s /bin/sh $u -c "timeout 2 $c" </dev/null >/dev/null 2>&1 &
+            done; done
+            # Even as Tor itself: no UDP, no names, no local network.
+            for c in 'nslookup web.test 198.51.100.1' 'nc 192.168.64.1 80' 'nc 10.0.0.1 80' 'nc 169.254.1.1 80'; do
+                su -s /bin/sh tor -c "timeout 2 $c" </dev/null >/dev/null 2>&1 &
+            done
+            sleep 3
+            echo ok
+        fi;;
+    reach)
+        # Only on a test machine: does the way out work for the one user who may take it?
+        case "$rest" in *[!0-9.\ ]*|'') echo no; continue;; esac
+        if grep -q 'cifer\.testnet=1' /proc/cmdline && su -s /bin/sh tor -c "timeout 3 nc $rest" </dev/null >/dev/null 2>&1; then echo ok; else echo no; fi;;
+    lease) grep -q 'cifer\.testnet=1' /proc/cmdline && tail -n 1 /run/cifer/leases || echo no;;
+    *) echo no;;
+    esac
+done

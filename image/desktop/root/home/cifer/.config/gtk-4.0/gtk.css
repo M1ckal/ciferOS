@@ -1,0 +1,26 @@
+/* Night surfaces, one orange, three quiet dots. */
+:root {
+  --accent-bg-color: #ff5a25; --accent-fg-color: #190a03; --accent-color: #ff8a58;
+  --window-bg-color: #0d0d0e; --window-fg-color: #faf9f7;
+  --view-bg-color: #111113; --view-fg-color: #faf9f7;
+  --headerbar-bg-color: #151517; --headerbar-fg-color: #faf9f7; --headerbar-backdrop-color: #0f0f11;
+  --headerbar-shade-color: rgb(0 0 0 / 40%); --headerbar-border-color: #ffffff;
+  --sidebar-bg-color: #0f0f11; --sidebar-fg-color: #faf9f7; --sidebar-backdrop-color: #0c0c0d;
+  --secondary-sidebar-bg-color: #0f0f11; --card-bg-color: #17171a; --card-fg-color: #faf9f7;
+  --dialog-bg-color: #151516; --popover-bg-color: #17171a; --popover-fg-color: #faf9f7;
+  --thumbnail-bg-color: #17171a; --overview-bg-color: #0d0d0e;
+}
+window { font-family: "Geist", sans-serif; }
+.monospace, textview.monospace { font-family: "Geist Mono", monospace; }
+window.csd { border-radius: 12px; }
+windowcontrols > button { min-width: 14px; min-height: 14px; padding: 0; margin: 0 4px; border-radius: 99px; }
+windowcontrols > button > image {
+  min-width: 14px; min-height: 14px; padding: 0; margin: 0; border-radius: 99px;
+  -gtk-icon-size: 10px; color: transparent; background: #4a4a4f; box-shadow: none;
+}
+windowcontrols > button.close > image { background: #ff5a25; }
+windowcontrols > button:hover > image { background: #b6b5b7; color: #0d0d0e; }
+windowcontrols > button.close:hover > image { background: #ff8a58; color: #190a03; }
+window:backdrop windowcontrols > button > image { background: #2c2c30; }
+window:backdrop windowcontrols > button.close > image { background: #38383c; }
+windowcontrols.start { margin-left: 8px; }

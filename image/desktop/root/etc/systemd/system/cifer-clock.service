@@ -1,0 +1,21 @@
+[Unit]
+Description=The time, told by the Mac
+DefaultDependencies=no
+
+[Service]
+# A machine's clock stands still while the Mac sleeps. The Mac says what time it is when it wakes.
+ExecStart=/usr/bin/socat -t 5 VSOCK-LISTEN:7001,reuseaddr,fork,max-children=4 EXEC:/usr/lib/cifer/clock
+Restart=always
+RestartSec=1
+DynamicUser=yes
+AmbientCapabilities=CAP_SYS_TIME
+CapabilityBoundingSet=CAP_SYS_TIME
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateDevices=yes
+RestrictAddressFamilies=AF_VSOCK
+SystemCallFilter=@system-service @clock
+
+[Install]
+WantedBy=multi-user.target

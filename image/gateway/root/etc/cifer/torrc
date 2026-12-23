@@ -1,0 +1,16 @@
+# Tor as a client and nothing else. Its doors are local sockets: no network port is open.
+User tor
+DataDirectory /var/lib/tor
+# That folder is memory. Tor writes its guards there early, so the Mac can keep them for the next start.
+AvoidDiskWrites 0
+ClientOnly 1
+SocksPort unix:/run/tor/browser GroupWritable RelaxDirModeCheck IsolateSOCKSAuth KeepAliveIsolateSOCKSAuth
+SocksPort unix:/run/tor/apps    GroupWritable RelaxDirModeCheck IsolateSOCKSAuth IsolateDestAddr IsolateDestPort
+SocksPort unix:/run/tor/vault   GroupWritable RelaxDirModeCheck IsolateSOCKSAuth IsolateClientProtocol SessionGroup=77
+ControlSocket /run/tor/control GroupWritable RelaxDirModeCheck
+DisableDebuggerAttachment 1
+ConnectionPadding 1
+SafeLogging 1
+Log notice file /run/tor/log
+GeoIPFile /usr/share/tor/geoip
+%include /run/cifer/route

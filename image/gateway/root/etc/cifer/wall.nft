@@ -1,0 +1,41 @@
+# The gateway's firewall. Loaded before the network card is switched on; if it does
+# not load, the machine powers off. Nothing is allowed that is not written here.
+flush ruleset
+
+define NOT_THE_INTERNET = {
+    0.0.0.0/8, 10.0.0.0/8, 100.64.0.0/10, 127.0.0.0/8, 169.254.0.0/16, 172.16.0.0/12,
+    192.0.0.0/24, 192.0.2.0/24, 192.168.0.0/16, 198.18.0.0/15, 224.0.0.0/3
+}
+
+table inet wall {
+    # Empty unless the person chose a bridge that needs names or UDP (Snowflake, WebTunnel).
+    set wide { type uid; }
+
+    counter refused { }
+
+    chain in {
+        type filter hook input priority filter; policy drop;
+        iif lo accept
+        meta nfproto ipv6 drop
+        ct state established accept
+        udp sport 67 udp dport 68 accept
+    }
+    chain forward {
+        type filter hook forward priority filter; policy drop;
+    }
+    chain out {
+        type filter hook output priority filter; policy drop;
+        oif lo accept
+        meta nfproto ipv6 drop
+        # The address lease from the Mac.
+        meta skuid 0 udp sport 68 udp dport 67 accept
+        # Names, only for the bridge program and only when a bridge needs them.
+        meta skuid @wide udp dport 53 accept
+        # Your router, your printer and the Mac itself are not the internet.
+        ip daddr $NOT_THE_INTERNET counter name refused drop
+        # Tor, and only Tor, by TCP.
+        meta skuid tor meta l4proto tcp accept
+        meta skuid @wide meta l4proto udp accept
+        counter name refused drop
+    }
+}

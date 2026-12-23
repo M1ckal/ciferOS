@@ -1,0 +1,6 @@
+#!/bin/sh
+# A site that knows you again, if your browser still has its cookie.
+case "$HTTP_COOKIE" in *member=*) W="Welcome back, ${HTTP_COOKIE#*member=}.";; *) W="We have never met.";; esac
+printf 'Content-Type: text/html\r\n'
+case "$HTTP_COOKIE" in *member=*) ;; *) printf 'Set-Cookie: member=%s; Max-Age=8640000; Path=/\r\n' "$(tr -dc a-z < /dev/urandom | head -c 8)";; esac
+printf '\r\n<!doctype html><title>%s</title><h1>%s</h1>' "$W" "$W"
