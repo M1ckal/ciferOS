@@ -4,7 +4,7 @@
 Runs on a stock Mac (Python 3.9 from Apple's developer tools), needs no root and
 no third-party package. It never executes anything it unpacks.
 
-  osimage.py signed    linux.apk --base root.tar.gz       checks Alpine's signature
+  osimage.py signed    linux.apk --base root.tar.gz --package linux-virt-7.3.11-r0       did Alpine sign it as that?
   osimage.py signed    APKINDEX.tar.gz --base root.tar.gz --newest linux-virt
   osimage.py kernel    linux.apk out/kernel
   osimage.py initramfs out/initrd --base root.tar.gz --modules linux.apk \
@@ -85,9 +85,12 @@ def signed(args):
                     return print(fields['V'])
             sys.exit('%s: no %s in it' % (args.file, args.newest))
         info = t.extractfile('.PKGINFO').read().decode()
-    said = re.search(r'^datahash = ([0-9a-f]{64})$', info, re.M)
-    if not said or hashlib.sha256(b''.join(parts[2:])).hexdigest() != said.group(1):
+    said = dict(re.findall(r'^(pkgname|pkgver|datahash) = (\S+)$', info, re.M))
+    if hashlib.sha256(b''.join(parts[2:])).hexdigest() != said.get('datahash'):
         sys.exit('%s: what is inside was changed' % args.file)
+    # An old package with a known hole is signed as well. It must not pass for a new one.
+    if '%s-%s' % (said.get('pkgname'), said.get('pkgver')) != args.package:
+        sys.exit('%s: this is %s %s' % (args.file, said.get('pkgname'), said.get('pkgver')))
 
 
 def unzboot(image):
@@ -236,7 +239,9 @@ def main():
     c = s.add_parser('signed')
     c.add_argument('file')
     c.add_argument('--base', required=True)
-    c.add_argument('--newest')
+    n = c.add_mutually_exclusive_group(required=True)
+    n.add_argument('--package')
+    n.add_argument('--newest')
     c.set_defaults(run=signed)
     i = s.add_parser('initramfs')
     i.add_argument('out')

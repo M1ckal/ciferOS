@@ -35,49 +35,24 @@ machine() { # recipe, where results go, megabytes, more arguments...
     [ "$(cat "$to/.status" 2>/dev/null)" = 0 ] || { tail -25 "$log"; die "$recipe failed, the whole story is in $log"; }
 }
 
-sum() { shasum -a 256 "$1" 2>/dev/null | cut -c1-64; }
-get() { curl -fL --proto '=https' --retry 3 -# -o "$1" "$2"; }
-pinned() { sed -n "s/^[0-9a-f]* \($1[^ ]*\) .*/\1/p" build/pins; }
-download() { # what its name begins with
-    grep "^[0-9a-f]* $1" build/pins | while read -r want name from; do
-        [ "$(sum "$K/$name")" = "$want" ] && continue
-        get "$K/$name.part" "$from/$name" || die "could not fetch $name. If Alpine has replaced it by a newer one: ./build.sh update"
-        [ "$(sum "$K/$name.part")" = "$want" ] || die "$name is not what it should be"
-        mv "$K/$name.part" "$K/$name"
-    done
-}
-
 say "Downloads"
-download alpine-minirootfs; ROOT=$K/$(pinned alpine-minirootfs)
+GOT=$(sh build/fetch.sh "$K" $( [ "$WHAT" != update ] || echo newest )) || exit 1
+ROOT=$(echo "$GOT" | head -1); LINUX=$(echo "$GOT" | tail -1)
 if [ "$WHAT" = update ]; then
-    # The base system above never changes and holds Alpine's keys. They vouch for everything newer.
-    old=$(pinned linux-virt); from=$(sed -n 's/.* linux-virt[^ ]* //p' build/pins)
-    get "$K/index.part" "$from/APKINDEX.tar.gz" || die "could not reach Alpine"
-    new=linux-virt-$(python3 image/osimage.py signed "$K/index.part" --base "$ROOT" --newest linux-virt).apk || die "Alpine's list is not signed by Alpine"
-    rm -f "$K/index.part"
-    if [ "$new" != "$old" ]; then
-        [ "$(printf '%s\n%s\n' "$old" "$new" | sort -V | tail -1)" = "$new" ] || die "the mirror offers $new, which is older than $old"
-        get "$K/$new.part" "$from/$new" || die "could not fetch $new"
-        python3 image/osimage.py signed "$K/$new.part" --base "$ROOT" || die "$new is not signed by Alpine"
-        mv "$K/$new.part" "$K/$new"; rm -f "$K/$old"
-        sed "s|^[0-9a-f]* $old |$(sum "$K/$new") $new |" build/pins > "$W/pins"; cat "$W/pins" > build/pins
-    fi
-    say "Linux: $new"
     # And every package again, whatever is newest.
     rm -rf "$K/apk"; rm -f "$W/stamps/gateway-root" "$W/stamps/desktop-base" "$W/stamps/testnet-root"; WHAT=app
 fi
-download linux-virt; LINUX=$K/$(pinned linux-virt)
 
 say "Tool"
 sh build/swift.sh -c release --product ciferctl
 cp app/.build/release/ciferctl "$T.new"; codesign -f -s - --entitlements app/ciferOS.entitlements "$T.new" 2>/dev/null; mv -f "$T.new" "$T"
 
-if due kernel build/pins image/osimage.py; then say "Kernel"; python3 image/osimage.py kernel "$LINUX" "$P/kernel"; did; fi
-if due builder build/pins image/osimage.py image/builder; then
+if due kernel "$LINUX" image/osimage.py; then say "Kernel"; python3 image/osimage.py kernel "$LINUX" "$P/kernel"; did; fi
+if due builder "$ROOT" "$LINUX" image/osimage.py image/builder; then
     python3 image/osimage.py initramfs "$W/builder.img" --base "$ROOT" --modules "$LINUX" --load virtio_net,af_packet,virtiofs,virtio_rng,virtio_blk,squashfs,overlay --overlay image/builder/root; did
 fi
 if due gateway-root image/gateway/build.sh image/builder; then say "Gateway: Alpine packages"; machine gateway/build.sh "$U" 3072; did; fi
-if due gateway build/pins image/osimage.py image/gateway "$U/gateway-root.tar.gz"; then
+if due gateway "$LINUX" image/osimage.py image/gateway "$U/gateway-root.tar.gz"; then
     say "Gateway"
     python3 image/osimage.py initramfs "$P/gateway.img.new" --base "$U/gateway-root.tar.gz" --modules "$LINUX" --load "$(paste -sd, image/gateway/root/etc/cifer/modules)" --overlay image/gateway/root
     mv -f "$P/gateway.img.new" "$P/gateway.img"; did
@@ -93,7 +68,7 @@ if due skin image/desktop/skin.sh image/desktop/root "$W/stamps/desktop-base"; t
     # Moved, not overwritten: a desktop that is running keeps the disk it started with.
     mkdir -p "$P/fonts"; mv -f "$W/skin/cifer.squashfs" "$P/cifer.squashfs"; mv -f "$W"/skin/fonts/*.ttf "$P/fonts/"; did
 fi
-if due desktop build/pins image/osimage.py image/desktop/boot; then
+if due desktop "$ROOT" "$LINUX" image/osimage.py image/desktop/boot; then
     python3 image/osimage.py initramfs "$P/desktop.img.new" --base "$ROOT" --modules "$LINUX" --load "$(paste -sd, image/desktop/boot/modules)" --overlay image/desktop/boot
     mv -f "$P/desktop.img.new" "$P/desktop.img"; did
 fi
@@ -105,7 +80,7 @@ app|run)
     [ "$WHAT" = app ] || open "$C/build/out/ciferOS.app";;
 dev|test)
     if due testnet-root image/testnet/build.sh image/builder; then say "Private Tor network: Alpine packages"; machine testnet/build.sh "$U" 3072; did; fi
-    if due testnet build/pins image/osimage.py image/testnet "$U/testnet-root.tar.gz"; then
+    if due testnet "$LINUX" image/osimage.py image/testnet "$U/testnet-root.tar.gz"; then
         python3 image/osimage.py initramfs "$P/testnet.img.new" --base "$U/testnet-root.tar.gz" --modules "$LINUX" --load virtio_net,af_packet,virtio_rng,vsock,vmw_vsock_virtio_transport --overlay image/testnet/root
         mv -f "$P/testnet.img.new" "$P/testnet.img"; did
     fi
