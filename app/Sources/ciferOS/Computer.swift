@@ -428,14 +428,18 @@ final class Computer {
 
     /// Turns everything off. What was not sealed before this call does not exist after it.
     func forget(sealed: Bool = false) {
+        // Asked now, because stopping makes the keeper forget which session this desktop has.
+        let rest: Left = sealed ? .sealed : keeper.current == nil ? .nothing : .earlier
         withAnimation(.cifer(0.3)) { closing = true }
         Task {
             await restGateway()
             await stop()
-            show(.gone, 0.9) { leftSealed = sealed }
+            show(.gone, 0.9) { left = rest }
         }
     }
-    private(set) var leftSealed = false
+    /// What there still is when the desktop is gone. `earlier` is a session that was sealed, or opened, before the rest was forgotten.
+    enum Left { case nothing, earlier, sealed }
+    private(set) var left = Left.nothing
     /// The question is answered and the machines are on their way out.
     private(set) var closing = false
 

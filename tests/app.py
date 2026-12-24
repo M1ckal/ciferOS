@@ -187,7 +187,7 @@ def offline(folder):
         app.do('ways')
         say('the choice of route comes and goes', a and app.sees('desk'), app.screens())
         app.do('leave', 'forget')
-        say('forgetting ends on the goodbye', app.sees('gone', within=10), app.screens())
+        say('forgetting ends on the goodbye, and nothing is left', app.sees('gone', 'nothing', within=10), app.screens())
         app.do('again')
         say('and from there to a new start', app.sees('launch'), app.screens())
 
@@ -213,7 +213,7 @@ def offline(folder):
         app.do('leave')
         app.sees('desk', 'leave')
         app.do('sealleave')
-        say('sealing on this Mac ends on the goodbye', app.sees('gone', within=20), app.screens())
+        say('sealing on this Mac ends on the goodbye, which asks for the twelve words', app.sees('gone', 'sealed', 'unwritten', within=20), app.screens())
         kept = [f for f in os.listdir(folder + '/home/Sealed') if f.endswith('.age')]
         say('one locked file is kept', len(kept) == 1, ', '.join(kept))
         app.do('again', 'unlock')
@@ -223,6 +223,20 @@ def offline(folder):
         say('everything is back, byte for byte', app.run(LOOK) == 'the plan ' + sum_)
         back = app.run('cd ~/Vault; (cat "Unsaved notes"/*.txt; echo; cat Downloads/* safe.kdbx; ls "Unsaved notes" ~) | tr "\\n" "|"')
         say('and so are the note, the download and the safe', back.startswith('High water. Ask Lena. Now.|') and '|ticket|safe|' in back and 'High water Ask Lena Now.txt' in back and 'film' not in back and 'link' not in back, back)
+
+        # Sealed in the middle of an evening, and the rest forgotten.
+        app.run('echo one > ~/Vault/first.txt')
+        app.do('name Halfway', 'seal')
+        app.until(lambda s: '“Halfway”' in s and 'work nil' in s, 20, 'keeper')
+        app.run('echo two > ~/Vault/second.txt')
+        app.do('leave', 'forget')
+        said, drawn = app.sees('gone', 'earlier', 'unwritten', within=10), app.screens()
+        app.do('again', 'unlock')
+        app.until(lambda s: 'unlocked true' in s, 10, 'keeper')
+        app.do('restore last')
+        app.sees('desk', within=20)
+        there = app.run('cd ~/Vault; ls | grep -E "first|second" | xargs echo')
+        say('after "Seal now" the goodbye says that the session is still there, and it is', said and there == 'first.txt', f'{drawn}, {there}')
 
         before = machines()
         app.do('vanish')
@@ -400,7 +414,7 @@ def vault(folder):
         app.do('place vault', 'name Research on tides', 'leave')
         app.sees('desk', 'leave')
         app.do('sealleave')
-        say('sealing to the Vault ends on the goodbye', app.sees('gone', within=60), app.screens())
+        say('sealing to the Vault ends on the goodbye', app.sees('gone', 'sealed', 'unwritten', within=60), app.screens())
         files = v.files()
         head = files[0]['head'] if files else ''
         say('the Vault holds one file', len(files) == 1 and re.fullmatch(r'ciferOS session [0-9A-F]{4}-[0-9A-F]{4}\.age', files[0]['name']) is not None, files[0]['name'] if files else 'nothing')
@@ -425,6 +439,8 @@ def vault(folder):
         while time.time() < end and app.run(LOOK) != 'the plan ' + sum_:
             time.sleep(0.5)
         say('another Mac opens it with twelve words and nothing else', ok and app.run(LOOK) == 'the plan ' + sum_)
+        app.do('leave', 'forget')
+        say('forgetting an opened session leaves it in the Vault, and the goodbye says so', app.sees('gone', 'earlier', within=10) and len(v.files()) == 1, app.screens())
     finally:
         app.end()
         v.end()
@@ -475,6 +491,8 @@ def liar(folder):
         app.do('sealleave')
         time.sleep(4)
         say('the desktop is not thrown away', app.sees('desk', 'leave') and app.run('cat ~/Vault/a.txt') == 'x', app.screens())
+        app.do('forget')
+        say('and if you do, the goodbye says that the session is still there', app.sees('gone', 'earlier', 'unwritten', within=10), app.screens())
     finally:
         app.end()
         v.end()
@@ -604,7 +622,7 @@ def update(folder):
             app.do('name Evening', 'place mac', 'leave')
             app.sees('desk', 'leave')
             app.do('sealleave')
-            say('it still seals', app.sees('gone', within=20), app.screens())
+            say('it still seals', app.sees('gone', 'sealed', 'unwritten', within=20), app.screens())
             app.do('again', 'start')
             say('and starts another desktop', app.sees('desk', within=15), app.screens())
         new = App(folder + '/other', binary)

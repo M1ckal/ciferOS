@@ -7,9 +7,9 @@ import ScreenCaptureKit
 
 extension View {
     /// Notes which screens are really drawn, so tests can hold that against what the app believes.
-    @ViewBuilder func seen(_ name: String) -> some View {
+    @ViewBuilder func seen(_ name: String?) -> some View {
         #if CIFER_DEV
-        onAppear { Dev.seen.insert(name) }.onDisappear { Dev.seen.remove(name) }
+        onAppear { if let name { Dev.seen.insert(name) } }.onDisappear { if let name { Dev.seen.remove(name) } }
         #else
         self
         #endif

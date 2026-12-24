@@ -262,7 +262,7 @@ struct GoneView: View {
             Ring(size: 54, a: shown ? 0 : 1, b: shown ? 0 : 1, c: shown ? 0 : 1, track: 0.09)
             Text("Gone.").geist(84, 590, tracking: -0.065).padding(.top, 30)
             VStack(spacing: 5) {
-                Text("That desktop no longer exists." + (c.leftSealed ? " What you sealed is safe, and only you can open it." : c.crossing.saved ? "" : " Nothing of it was saved."))
+                Text("That desktop no longer exists." + (rest?.line ?? "")).seen(rest?.name)
                 if c.crossing.saved { Text("What you saved to your Mac stays there, and it is not locked.").seen("unlocked") }
             }
             .geist(18, 400, tracking: -0.018).foregroundStyle(Ink.sub).padding(.top, 14)
@@ -271,7 +271,7 @@ struct GoneView: View {
                 Button("Quit") { NSApp.terminate(nil) }.buttonStyle(QuietButton())
             }
             .padding(.top, 38)
-            if c.leftSealed, !c.keeper.wordsWritten, c.keeper.phrase != nil {
+            if c.left != .nothing, !c.keeper.wordsWritten, c.keeper.phrase != nil {
                 HStack(spacing: 18) {
                     VStack(alignment: .leading, spacing: 3) {
                         Text("One thing left: your twelve words").geist(15.5, 580, tracking: -0.025)
@@ -279,11 +279,19 @@ struct GoneView: View {
                     }
                     Button("Show them") { withAnimation(.cifer()) { c.keeper.sheet = .words } }.buttonStyle(QuietButton(size: 14, height: 38))
                 }
-                .padding(.leading, 20).padding(.trailing, 14).padding(.vertical, 14).card(20).padding(.top, 44)
+                .padding(.leading, 20).padding(.trailing, 14).padding(.vertical, 14).card(20).padding(.top, 44).seen("unwritten")
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .onAppear { withAnimation(.cifer(1.6).delay(0.25)) { shown = true } }
+    }
+    /// It says that nothing was saved only when that is true.
+    private var rest: (line: String, name: String)? {
+        switch c.left {
+        case .sealed: (" What you sealed is safe, and only you can open it.", "sealed")
+        case .earlier: (" Your session is still there, as you last sealed it.", "earlier")
+        case .nothing: c.crossing.saved ? nil : (" Nothing of it was saved.", "nothing")
+        }
     }
 }
 
