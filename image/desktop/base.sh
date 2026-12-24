@@ -31,6 +31,8 @@ path-exclude=/usr/share/lintian/*
 L
 in_deb() { chroot $R /usr/bin/env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin HOME=/root DEBIAN_FRONTEND=noninteractive LC_ALL=C "$@"; }
 in_deb apt-get -q=2 update
+# debootstrap takes its packages from the release as it stands. What Debian has repaired since comes with this.
+in_deb apt-get -q=2 -y --no-install-recommends dist-upgrade > /tmp/apt.log 2>&1 || { tail -30 /tmp/apt.log; exit 1; }
 echo "desktop: packages"
 in_deb apt-get -q=2 -y --no-install-recommends install \
     systemd-sysv dbus-user-session libpam-systemd udev \
@@ -42,6 +44,8 @@ in_deb apt-get -q=2 -y --no-install-recommends install \
     python3 socat curl torsocks openssh-client bash-completion less nano procps iproute2 zstd \
     > /tmp/apt.log 2>&1 || { tail -30 /tmp/apt.log; exit 1; }
 in_deb dpkg-query -W -f '${Package} ${Version}\n' > /out/desktop-packages.txt
+in_deb apt-get -s dist-upgrade > /tmp/left.log
+! grep '^Inst' /tmp/left.log || { echo "desktop: Debian has something newer for these"; exit 1; }
 in_deb apt-get -q=2 autoclean      # what newer versions have replaced
 tar -C $R/var/cache/apt/archives -cf /cache/debs.tar.new --exclude=lock --exclude=partial . && mv /cache/debs.tar.new /cache/debs.tar
 

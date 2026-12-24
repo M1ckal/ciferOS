@@ -146,7 +146,7 @@ Apple runs each machine in a process that may hold 256 open files, and the proce
 `./build.sh` needs Apple's compiler and nothing else. It boots a small Linux in memory, and that machine builds the other two.
 
 - **Alpine's base system** is pinned by hash. It holds Alpine's keys, and they vouch for the kernel and every package.
-- **Debian's packages** are checked with Debian's keys. No package comes from anywhere else.
+- **Debian's packages** are checked with Debian's keys. No package comes from anywhere else. The build stops if it is left with one for which Debian has something newer.
 - **The system files repeat.** Building the same packages twice gives the same kernel, gateway and desktop, byte for byte.
 - **A new build does not end an open evening.** It is made beside the old app and swapped in at the end.
 - **What ciferOS adds** lies in a disk of its own, so it can be read in one go: see [`image/desktop/root`](../image/desktop/root).
