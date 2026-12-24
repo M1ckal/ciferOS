@@ -38,10 +38,13 @@ The first build takes a few minutes, because it fetches Linux from Alpine and De
 ### Keep it fresh
 
 ```sh
+git pull
 ./build.sh update
 ```
 
-This fetches the newest Linux, browser and Tor, and builds the app again. The browser alone gets security fixes about every two weeks, so that is a good rhythm. After two weeks the first screen reminds you. It goes by its own age and asks nobody. For changes to ciferOS itself, run `git pull` first.
+The first line brings what is new in ciferOS itself. The second fetches the newest Linux, browser and Tor, and builds the app again in `build/out`. Then quit ciferOS and open the new one.
+
+The browser alone gets security fixes about every two weeks, so that is a good rhythm. After two weeks the first screen reminds you. It goes by its own age and asks nobody.
 
 ## An evening with ciferOS
 
@@ -138,7 +141,7 @@ Take Ombra if you need Tor Browser, a wallet, a messenger or a desktop that stay
 - **It does not protect you from your own Mac.** Whoever controls the Mac sees what you see. So does any program that may record the screen, unless you turn on View → Hide from Screenshots and Screen Sharing. macOS also remembers that the app was opened, and may put a machine's memory in its encrypted swap file.
 - **It does not make you anonymous where you sign in.** That includes CIFER Vault, which knows your account.
 - **It does not carry files between the Mac and the desktop.** Text can be pasted across, files cannot. Fetch them with the browser inside, and seal what you want to keep.
-- **It does not update itself.** It reminds you after two weeks. Then it is up to you to run `./build.sh update`, which brings the security fixes for Linux, the browser and Tor.
+- **It does not update itself.** It reminds you after two weeks. Then it is up to you to [update it](#keep-it-fresh), which brings the security fixes for ciferOS, Linux, the browser and Tor.
 
 **Not tried yet:** a whole evening on the real Tor network with the real CIFER Vault, bridges other than obfs4, a Mac that really goes to sleep, and a Developer ID signature. The [threat model](docs/THREAT_MODEL.md) goes through all of it.
 

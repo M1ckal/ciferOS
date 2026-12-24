@@ -65,8 +65,9 @@ struct LaunchView: View {
                 VStack(alignment: .leading, spacing: 3) {
                     Text("This ciferOS is \(age) old").geist(14, 560)
                     HStack(alignment: .firstTextBaseline, spacing: 5) {
-                        Text("The browser and Tor may have been repaired since. In its folder, run").geist(14, 400).foregroundStyle(Ink.muted)
-                        Text("./build.sh update").mono(12.5, 500).foregroundStyle(Ink.sub).textSelection(.enabled)
+                        Text("For the latest fixes, run").geist(14, 400).foregroundStyle(Ink.muted)
+                        Text("git pull && ./build.sh update").mono(12.5, 500).foregroundStyle(Ink.sub).textSelection(.enabled)
+                        Text("in its folder.").geist(14, 400).foregroundStyle(Ink.muted)
                     }
                 }
             }

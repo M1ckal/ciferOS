@@ -3,7 +3,7 @@
 #
 #   ./build.sh            the app, in build/out (a few minutes the first time, seconds after that)
 #   ./build.sh run        the same, then opens it
-#   ./build.sh update     the newest Linux, Tor and browser, then the app. Worth doing every two weeks
+#   ./build.sh update     the newest Linux, Tor and browser, then the app. Every two weeks, after a git pull
 #   ./build.sh test       the app with test hooks, a private Tor network, and the checks in tests/run.sh
 #   ./build.sh dev        the app with test hooks, in build/work/dev
 #
