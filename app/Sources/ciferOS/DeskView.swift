@@ -14,7 +14,7 @@ struct DeskView: View {
         VStack(spacing: 0) {
             TopBar().frame(height: Self.bar).zIndex(2)
             ZStack {
-                if let d = c.desktop { Screen(desktop: d, focus: c.phase == .on && !c.palette && !c.choosingWay && c.panel != .vault && c.keeper.sheet == nil) }
+                if let d = c.desktop { Screen(desktop: d, focus: c.phase == .on && !c.palette && !c.choosingWay && c.panel != .vault && c.keeper.sheet == nil && c.crossing.sheet == nil) }
                 if c.line == .cut { CutFrame().transition(.opacity).zIndex(1) }
                 VStack { Spacer(); Dock().offset(y: hideDock ? 110 : 0).padding(.bottom, 14) }
                     .animation(.cifer(0.45), value: hideDock).zIndex(2)
@@ -30,7 +30,9 @@ struct DeskView: View {
                 .zIndex(3)
                 if let t = c.trouble { VStack { TroubleCard(trouble: t).padding(.top, 22); Spacer() }.transition(.opacity.combined(with: .offset(y: -16))).zIndex(4) }
                 else if let n = c.note { VStack { NoteView(note: n).padding(.top, 18); Spacer() }.transition(.opacity.combined(with: .offset(y: -16))).zIndex(4) }
+                else if let m = c.crossing.moving, !m.out, m.slow { VStack { MovingNote(moving: m).padding(.top, 18); Spacer() }.transition(.opacity.combined(with: .offset(y: -16))).zIndex(4) }
                 if c.palette { Palette().transition(.opacity.combined(with: .scale(scale: 0.98))).zIndex(5) }
+                if let d = c.crossing.drag { DropSign(drag: d).seen("drop").transition(.opacity).zIndex(6) }
             }
             .clipped()
         }

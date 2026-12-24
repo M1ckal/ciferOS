@@ -9,7 +9,7 @@ ciferOS is made for one situation: you want to do something on your own Mac with
 | [A website](#a-website) | That someone comes through Tor with an unusual browser | Your address, your Mac, what you do elsewhere |
 | [Your network](#your-network) | That your Mac speaks to Tor, when, and how much | Where you go and what you do there |
 | [Tor's relays](#tor-itself) | The first one your address, the last one the site | Both at once, unless they work together |
-| [A bad file or app](#a-bad-file-or-app-in-the-desktop) | Everything in that desktop | Your address, your Mac, your other sessions |
+| [A bad file or app](#a-bad-file-or-app-in-the-desktop) | Everything in that desktop | Your address, your Mac, your other sessions, unless you [save it to the Mac](#files-you-move) |
 | [CIFER Vault](#cifer-vault) | Your account, when you seal, a rounded size | What is inside, what you called it, where you are |
 | [Someone with your Mac](#someone-with-your-mac) | That you have ciferOS, and when it ran | Your sessions, without your finger or your Mac's password |
 
@@ -47,6 +47,14 @@ It cannot settle down. A session you keep is only files and the browser's data. 
 
 It would have to break Apple's hypervisor to reach the Mac. The app treats every answer from the desktop as hostile, and one of the tests is a desktop that lies and floods.
 
+## Files you move
+
+Nothing crosses by itself. You drop a file on the window, or you choose one and save it to the Mac.
+
+**A file you bring in can tell who you are.** It keeps what is inside it, such as the name of its author or the place where a photo was taken. Its own name can tell as well. *Clean files*, in the dock, removes hidden data. Every program in the desktop can read the file and send it on.
+
+**A file you save is out of ciferOS's hands.** Opened on your Mac, it can go online without Tor and show your address. A bad one can harm your Mac. The app says so each time, before it asks where to put the file. It also marks the file as a download, so macOS checks a program before it runs. That does not make a document safe. The file stays there, unlocked, until you delete it, and the goodbye reminds you of that. If you only want to keep it, seal it.
+
 ## CIFER Vault
 
 Sessions are locked on your Mac, with keys CIFER does not have. The Vault, and everyone in the room you chose, can see the file's random name, its rounded size and when it came. They can delete it or put an older one back. They cannot read it, and cannot change it without you noticing.
@@ -57,7 +65,7 @@ The Vault knows which account sealed it. ciferOS hides where you are, not who yo
 
 ## Someone with your Mac
 
-**You closed ciferOS.** They find the app, how many sessions you have and how large they are, your choice of route, your bridge lines, and whether you wrote your words down. Opening a session takes your finger or your Mac's password. **Whoever knows your Mac's password can open everything.** Turn on FileVault, and choose a good password.
+**You closed ciferOS.** They find the app, how many sessions you have and how large they are, your choice of route, your bridge lines, whether you wrote your words down, and the files you saved to the Mac. Opening a session takes your finger or your Mac's password. **Whoever knows your Mac's password can open everything.** Turn on FileVault, and choose a good password.
 
 **You are using it.** They see what you see. Vanish (⌥⌘⌫) takes about a tenth of a second and asks nothing.
 
@@ -67,13 +75,15 @@ The Vault knows which account sealed it. ciferOS hides where you are, not who yo
 
 ## What stays on the Mac
 
-ciferOS keeps its things in `~/Library/Application Support/ciferOS` and nowhere else. [The list](DESIGN.md#what-stays-on-the-mac) is short, and says what is locked and what is not. macOS writes things of its own that no app can prevent:
+ciferOS keeps its things in `~/Library/Application Support/ciferOS` and nowhere else. [The list](DESIGN.md#what-stays-on-the-mac) is short, and says what is locked and what is not. A file you save to the Mac lies where you put it. macOS writes things of its own that no app can prevent:
 
 - that the app was opened, and when, in its system log
 - a line in `/var/db/dhcpd_leases` for each time you connect: a random hardware address and a time
 - the machines' memory, if it runs short, in its encrypted swap file
 - on a MacBook that sleeps deeply or runs out of battery, possibly all of its memory. Leave ciferOS before you close the lid
 - a report if the app or one of its machines crashes: when, and where in the code
+- on each file you save to the Mac, a mark that tells macOS which app wrote it
+- the folder you saved it in, in the list of recent folders that all apps share
 
 Deleting the app and that folder removes what is ours.
 
@@ -81,7 +91,7 @@ Deleting the app and that folder removes what is ours.
 
 - **Apple,** for the chip, macOS, the hypervisor and the Secure Enclave.
 - **Debian, Alpine, Mozilla and the Tor Project,** for the programs. The build checks their signatures, and refuses a package that was changed.
-- **This code.** About 5,500 lines run on your Mac, and 1,900 lines of scripts and settings in the machines. You build it yourself, so you can read it first.
+- **This code.** About 6,000 lines run on your Mac, and 2,000 lines of scripts and settings in the machines. You build it yourself, so you can read it first.
 
 You do not have to trust CIFER with your content.
 

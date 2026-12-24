@@ -261,8 +261,11 @@ struct GoneView: View {
         VStack(spacing: 0) {
             Ring(size: 54, a: shown ? 0 : 1, b: shown ? 0 : 1, c: shown ? 0 : 1, track: 0.09)
             Text("Gone.").geist(84, 590, tracking: -0.065).padding(.top, 30)
-            Text(c.leftSealed ? "That desktop no longer exists. What you sealed is safe, and only you can open it." : "That desktop no longer exists. Nothing of it was saved.")
-                .geist(18, 400, tracking: -0.018).foregroundStyle(Ink.sub).padding(.top, 14)
+            VStack(spacing: 5) {
+                Text("That desktop no longer exists." + (c.leftSealed ? " What you sealed is safe, and only you can open it." : c.crossing.saved ? "" : " Nothing of it was saved."))
+                if c.crossing.saved { Text("What you saved to your Mac stays there, and it is not locked.").seen("unlocked") }
+            }
+            .geist(18, 400, tracking: -0.018).foregroundStyle(Ink.sub).padding(.top, 14)
             HStack(spacing: 12) {
                 Button("Start again") { c.again() }.buttonStyle(SealButton()).keyboardShortcut(.defaultAction)
                 Button("Quit") { NSApp.terminate(nil) }.buttonStyle(QuietButton())

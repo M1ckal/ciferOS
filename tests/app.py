@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """Whole evenings with the real app: what it does, and whether the screen says the same.
 
-   tests/app.py <build/work> [offline] [vault] [movers] [blocked] [liar] [update]
+   tests/app.py <build/work> [offline] [files] [vault] [movers] [blocked] [liar] [update]
 
 It drives the build with test hooks. The internet, Tor and CIFER Vault are stand-ins on this Mac."""
 import base64
+import hashlib
 import json
 import os
 import re
@@ -232,6 +233,147 @@ def offline(folder):
         while len(machines()) >= len(before) and time.time() - t < 5:
             time.sleep(0.02)
         say('the panic key ends everything', gone and t0 < 1, f'{t0:.2f} s, its machine after {time.time() - t:.2f} s')
+    finally:
+        app.end()
+
+
+def files(folder):
+    """One file comes in from the Mac, another goes out. The hand of the person, and their answer to macOS's own panel, are played."""
+    say = lambda *a: check('files', *a)
+    sums = lambda *paths: ' '.join(hashlib.sha256(open(p, 'rb').read()).hexdigest() for p in paths)
+    mac, out, kept = folder + '/mac', folder + '/out', os.path.expanduser('~/Library/Preferences/network.cifer.os.dev.plist')
+    for d in (mac, mac + '/folder', mac + '/again', out):
+        os.mkdir(d)
+    name = '.Plan f\u00fcr Le\u0301na: \u201cfinal\u201d.pdf'         # hidden, with an accent in two parts and a colon
+    for p in (mac + '/' + name, mac + '/again/' + name):
+        with open(p, 'wb') as f:
+            f.write(os.urandom(3000001))
+    for p, size in ((mac + '/long.bin', 700 << 20), (mac + '/endless.bin', 40 << 30)):       # they take no room on the disk
+        with open(p, 'wb') as f:
+            f.truncate(size)
+    app = App(folder + '/home')
+    now = lambda test, within=10: app.until(test, within, 'crossing') is not None
+    noted = lambda: os.path.exists(kept) and b'LastRootDirectory' in open(kept, 'rb').read()
+
+    def soon(test, within):
+        end = time.time() + within
+        while not test() and time.time() < end:
+            time.sleep(0.05)
+        return test()
+    try:
+        app.do('route offline', 'start')
+        app.until(lambda s: s.startswith('state on'), 15)
+        turned = [(app.ask('drag ' + what, 'drag '), app.sees('desk', 'drop'), app.ask('drop', 'drop ')) for what in (mac + '/folder', f'{mac}/{name}|{mac}/long.bin')]
+        say('a folder is turned away, and so are two files at once', turned == [('drag refused', True, 'drop refused')] * 2 and app.sees('desk') and app.run('ls -A ~/Vault | wc -l') == '0', turned)
+        app.ask(f'drag {mac}/{name}', 'drag ')
+        app.sees('desk', 'drop')
+        app.do('dragaway')
+        away = app.sees('desk') and app.run('ls -A ~/Vault | wc -l') == '0'
+        for d in ('', '/again'):
+            app.ask(f'drag {mac}{d}/{name}', 'drag welcome')
+            app.ask('drop', 'drop taken')
+            now(lambda s: 'moving none' in s and 'is in the Vault folder.' in s)
+        said = app.run('cd ~/Vault; ls -A | tr "\\n" "|"; sha256sum "Plan f\u00fcr L\u00e9na- \u201cfinal\u201d.pdf" *2.pdf | cut -c1-64 | xargs echo')
+        want = 'Plan f\u00fcr L\u00e9na- \u201cfinal\u201d 2.pdf|Plan f\u00fcr L\u00e9na- \u201cfinal\u201d.pdf|' + sums(mac + '/' + name, mac + '/again/' + name)
+        say('a file comes in when it is dropped, byte for byte, and replaces no other', away and said == want, said[:60])
+        app.ask(f'drag {mac}/endless.bin', 'drag welcome')
+        app.ask('drop', 'drop taken')
+        full = now(lambda s: 'note There is not enough room for it in this desktop.' in s)
+        app.ask(f'drag {mac}/long.bin', 'drag welcome')
+        app.ask('drop', 'drop taken')
+        going = now(lambda s: 'moving long.bin in' in s)
+        app.do('leave')
+        stays = now(lambda s: 'note One moment.' in s) and app.sees('desk')
+        app.do('stopfile')
+        stopped = now(lambda s: 'moving none' in s and 'note Not brought in.' in s)
+        time.sleep(0.5)
+        left = app.run('ls -A ~ ~/Vault | grep -c -e arriving -e bin')
+        say('one that is too big is refused, and one that is stopped halfway leaves nothing', full and going and stays and stopped and left == '0', f'{full} {going} {stays} {stopped} {left}')
+
+        app.run('mkdir -p ~/Downloads ~/Vault/.git; printf odd > ~/Vault/$\'caf\\xe9.txt\'; sleep 0.1; head -c 2500000 /dev/urandom > ~/Downloads/scan.pdf; echo half | tee ~/Downloads/film.mkv.part ~/Downloads/.secret ~/Vault/.git/config')
+        app.do('save')
+        listed = now(lambda s: 'sheet choose | files scan.pdf/caf\ufffd.txt/Plan f\u00fcr L\u00e9na- \u201cfinal\u201d 2.pdf/Plan f\u00fcr L\u00e9na- \u201cfinal\u201d.pdf |' in s and 'keyboard ciferOS' in s) and app.sees('desk', 'save')
+        app.do(f'saveto {out}/early.pdf')
+        time.sleep(0.5)
+        say('it lists what a person can see, the newest first, and saves nothing yet', listed and os.listdir(out) == [], app.ask('crossing', 'crossing ')[:120])
+        app.do('typed 53')
+        say('Esc closes the list, and the desktop has the keyboard again', app.sees('desk') and now(lambda s: 'sheet none' in s and 'keyboard desktop' in s))
+        app.do('save')
+        now(lambda s: 'files scan.pdf/' in s)
+        app.do('pick caf\ufffd.txt', f'saveto {out}/odd.txt')
+        there, counted = now(lambda s: 'note odd.txt is on your Mac.' in s), app.ask('keepable', 'keepable ')
+        say('a name that is no text is counted, listed and saved like any other', there and open(out + '/odd.txt').read() == 'odd' and 'files 4 ' in counted, counted)
+        os.remove(out + '/odd.txt')
+        app.do('save')
+        now(lambda s: 'files scan.pdf/' in s)
+        app.do('pick scan.pdf')
+        warned = now(lambda s: 'sheet warn scan.pdf in Downloads 2500000 ' in s)
+        app.do('where')
+        asked = now(lambda s: 'panel scan.pdf Downloads sheet true' in s)
+        app.do('nowhere')
+        say('then it warns, then macOS asks where to, and Cancel saves nothing', warned and asked and now(lambda s: 'sheet warn' in s and 'panel none' in s) and os.listdir(out) == [], f'{warned} {asked}')
+        app.do(f'saveto {out}/scan.pdf')
+        there = now(lambda s: 'sheet none' in s and 'note scan.pdf is on your Mac.' in s)
+        say('the file goes out byte for byte', there and app.run('sha256sum ~/Downloads/scan.pdf | cut -c1-64') == sums(out + '/scan.pdf'))
+        mark = subprocess.run(['xattr', '-p', 'com.apple.quarantine', out + '/scan.pdf'], capture_output=True, text=True).stdout.strip()
+        say('macOS will treat it like a download, and not as a program', mark == '0081;00000000;;' and os.stat(out + '/scan.pdf').st_mode & 0o777 == 0o644, mark)
+
+        def begin():
+            app.do('save')
+            now(lambda s: 'files long.bin/' in s)
+            app.do('pick long.bin', f'saveto {out}/long.bin')
+            return now(lambda s: 'moving long.bin out' in s)
+        app.run('head -c 700000000 /dev/zero > ~/Vault/long.bin; echo made')
+        going = begin()
+        app.do('leave')
+        stays = app.sees('desk', 'save')
+        app.do('stopfile')
+        say('it can be stopped halfway, and then there is no file', going and stays and now(lambda s: 'moving none' in s and 'sheet warn' in s) and os.listdir(out) == ['scan.pdf'], os.listdir(out))
+        say('there is still no folder that both can see', 'shared folders 0' in app.ask('crossing', 'crossing '))
+        app.do('where')
+        asked = now(lambda s: 'panel long.bin Downloads sheet true' in s)
+        app.do('losedesktop')
+        say('a desktop that dies takes the question with it', asked and app.sees('broken', within=10) and now(lambda s: 'sheet none' in s and 'panel none' in s), app.screens())
+        time.sleep(1.5)
+        say('macOS keeps no note of where somebody saved something', not noted() and soon(lambda: not os.path.exists(kept), 12))
+        app.do('start')
+        app.sees('desk', within=15)
+        app.run('echo small > ~/small.txt; echo made')
+        app.do('save')
+        now(lambda s: 'files small.txt |' in s)
+        app.do('pick small.txt', f'saveto {out}/small.txt')
+        there = now(lambda s: 'note small.txt is on your Mac.' in s and 'saved true' in s)
+        app.do('leave', 'forget')
+        told = app.sees('gone', 'unlocked', within=10)
+        app.do('again')
+        app.sees('launch')
+        app.do('start')
+        say('the goodbye says that what was saved is not locked, and the next desktop starts without it', there and told and app.sees('desk', within=15) and now(lambda s: 'saved false' in s), app.screens())
+        os.remove(out + '/small.txt')
+        app.run('head -c 700000000 /dev/zero > ~/Vault/long.bin; echo made')
+
+        def panic():
+            app.do('typed v51')
+            t = time.time()
+            while app.p.poll() is None and time.time() - t < 5:
+                time.sleep(0.01)
+            return time.time() - t
+        going = begin()
+        first = panic()
+        say('the panic key waits for no file, and leaves no half of it', going and first < 1 and os.listdir(out) == ['scan.pdf'], f'{first:.2f} s')
+        app = App(folder + '/home')
+        app.do('start')
+        app.sees('desk', within=15)
+        app.run('echo small > ~/small.txt; echo made')
+        app.do('save')
+        now(lambda s: 'files small.txt |' in s)
+        app.do('pick small.txt', 'where')
+        asked = now(lambda s: 'panel small.txt Downloads sheet true' in s)
+        app.do('save')
+        same = 'sheet warn small.txt' in app.ask('crossing', 'crossing ')
+        second = panic()
+        time.sleep(1.5)
+        say('nor for the question where to put one, and leaves no note of that either', asked and same and second < 1 and not noted(), f'{second:.2f} s')
     finally:
         app.end()
 
@@ -475,7 +617,7 @@ def update(folder):
             new.end()
 
 
-EVENINGS = {'offline': offline, 'vault': vault, 'movers': movers, 'blocked': blocked, 'liar': liar, 'update': update}
+EVENINGS = {'offline': offline, 'files': files, 'vault': vault, 'movers': movers, 'blocked': blocked, 'liar': liar, 'update': update}
 
 
 def spend(name):

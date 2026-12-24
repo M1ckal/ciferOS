@@ -51,7 +51,7 @@ An app in the desktop talks SOCKS to a local port. A small program there ([`wire
 | 9051 | Tor's control port | The Mac only |
 | 9000, 9001, 9002 | Orders, and Tor's memory in and out | The Mac only |
 
-The desktop has two ports that the app calls. On 7001 it is told the time. On 7000, an [agent](../image/desktop/root/usr/lib/cifer/agent) opens windows, lists them, and packs what you keep. The app treats every answer as something a stranger wrote.
+The desktop has two ports that the app calls. On 7001 it is told the time. On 7000, an [agent](../image/desktop/root/usr/lib/cifer/agent) opens windows, lists them, packs what you keep, and takes or hands over one file. The app treats every answer as something a stranger wrote.
 
 ## Opening and leaving
 
@@ -83,6 +83,17 @@ Films play, H.264 included, with FFmpeg's decoders in a sandbox of their own. So
 Left alone, it talks to nobody. The add-on refuses any request that no page and no person asked for, and a check watches an idle browser at the far end of the line to be sure.
 
 It is not Tor Browser. The [threat model](THREAT_MODEL.md#a-website) says what that means.
+
+## Files in and out
+
+There is no folder that both sides can see. A file crosses on a wire of its own to the agent, which the app opens when you move a file and closes after it. The desktop can only answer.
+
+- **In.** You drop a file on the window. Its name and what is in it cross. Where it lies on your Mac, its dates and its tags do not. The agent puts it into the Vault folder when it is whole, and never over another file.
+- **Out.** The app asks for a list of the files you can see in the desktop, and shows it. You choose one and get a warning, then macOS asks where to put it. What comes has to be exactly as big as the list said. It is written out of sight on the same disk, and appears in its place when it is whole.
+- **The name** is only a name on this side: no path, no dot in front, nothing invisible, and nothing that turns the direction of reading, so that a program cannot look like a picture.
+- **The mark.** Before its first byte the file gets the mark that macOS puts on downloads, so macOS checks a program before it runs. ciferOS writes that mark itself. Apple's own call would also note the app and the time in a list, and that list stays when the file is long gone.
+
+One file at a time keeps it a decision. Several files, or a folder, can be zipped first.
 
 ## Sealing
 
@@ -137,6 +148,8 @@ All in `~/Library/Application Support/ciferOS`, in a folder only you can open:
 
 For each connection to CIFER Vault the app also makes a socket file in the Mac's temporary folder. It is gone as soon as the connection stands.
 
+A file you save to the Mac lies where you put it, and is not locked. If the app crashes halfway, half of it can stay in the folder that macOS keeps for unfinished files. The panel that asks where to put it notes the last folder in the app's preferences. The app deletes that note a second later, also when you vanish, and after a crash at its next start. macOS also has one list of recent folders for the panels of all apps. That one is not ours to change.
+
 ## A limit that shaped it
 
 Apple runs each machine in a process that may hold 256 open files, and the process ends when it needs one more. Every wire costs one, and two while it opens. A web page could open enough connections to end your desktop. So there are never more than 104 wires, never more than 16 opening at once, and the browser holds at most 64 connections. Whoever comes later waits a moment.
@@ -161,7 +174,7 @@ CIFER Vault is played by a [stand-in](../tests/mock-vault.mjs) that answers the 
 
 | Suite | What it does |
 |---|---|
-| `units` | Age files, words, padding, the Vault's answers, and a whole conversation with it |
+| `units` | Age files, words, padding, the Vault's answers, and a whole conversation with it. Files that cross: their names, sizes and mark |
 | `plain` | The app you use takes no orders from the tests. The build that does answers the same questions the other way round. The machines are the same in both: they know a few test orders, and refuse them unless the tests started them |
 | `signed` | Twelve ways to pass off another kernel package as the right one. All are refused. Then which kernel the build takes: the newest, and never one that is older than yours |
 | `age` | Seals here, opens with the official age tool, and the other way round |
@@ -171,8 +184,8 @@ CIFER Vault is played by a [stand-in](../tests/mock-vault.mjs) that answers the 
 | `memory` | Tor's guards come back after a restart, and a memory that is broken does no harm |
 | `desktop` | Tries to get out of the desktop, watches an idle browser, plays two films, seals and opens |
 | `life` | Sleeping, a crash of its helper, many connections at once, the line cut |
-| `hostile` | A desktop that lies to the Mac: floods, forged answers, nested JSON |
-| `app` | Six evenings with the real app, and whether the screen says what is true |
+| `hostile` | A desktop that lies to the Mac: floods, forged answers, nested JSON, files that are not what they were said to be |
+| `app` | Seven evenings with the real app, and whether the screen says what is true |
 | `nat` | The real network card instead of the cable. Only when you ask for it (`tests/run.sh build/work nat`), because it makes one connection to 1.1.1.1 |
 
 ## Where things are

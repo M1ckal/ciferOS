@@ -9,13 +9,11 @@ public struct DesktopWindow: Equatable, Identifiable {
 
 /// What could be kept if the desktop were sealed now.
 public struct Keepable: Equatable {
-    public struct File: Equatable { public let name: String, bytes: Int }
     public var files = 0, bytes = 0, sites = 0
     /// Text that was typed and never saved. It is kept with the files.
     public var notes = 0
     /// Files outside the Vault folder, such as downloads.
     public var loose = 0, looseBytes = 0
-    public var newest: [File] = []
     public init() {}
 }
 
@@ -177,8 +175,9 @@ public final class Desktop {
     }
 
     private func take(windows raw: Any?) {
-        let list = (raw as? [[String: Any]] ?? []).prefix(200).compactMap { w -> DesktopWindow? in
-            guard let key = w["key"] as? Int else { return nil }
+        // One by one: the desktop may send millions, and this is the thread that draws the Mac's window.
+        let list = (raw as? [Any] ?? []).prefix(200).compactMap { w -> DesktopWindow? in
+            guard let w = w as? [String: Any], let key = w["key"] as? Int else { return nil }
             return DesktopWindow(id: key, app: Clean.text(w["app"] as? String ?? "", max: 80), title: Clean.text(w["title"] as? String ?? "", max: 120),
                                  minimized: w["minimized"] as? Bool ?? false, maximized: w["maximized"] as? Bool ?? false,
                                  active: w["active"] as? Bool ?? false, fullscreen: w["fullscreen"] as? Bool ?? false)
@@ -230,9 +229,6 @@ public final class Desktop {
         k.notes = count(r["notes"])
         k.loose = count(r["loose"])
         k.looseBytes = count(r["looseBytes"])
-        k.newest = (r["names"] as? [[String: Any]] ?? []).prefix(40).map {
-            .init(name: Clean.text($0["name"] as? String ?? "", max: 160), bytes: count($0["bytes"]))
-        }
         return k
     }
 
@@ -303,7 +299,7 @@ public enum Outside {
 public enum Clean {
     public static func text(_ s: String, max: Int) -> String {
         var out = String.UnicodeScalarView()
-        for u in s.unicodeScalars {
+        for u in s.unicodeScalars.prefix(max * 16) {        // it may be a book, and nobody would see the rest
             switch u.properties.generalCategory {
             case .control, .format, .surrogate, .privateUse, .unassigned, .lineSeparator, .paragraphSeparator: out.append(" ")
             default: out.append(u)
@@ -311,5 +307,18 @@ public enum Clean {
         }
         let one = String(out).split(separator: " ", omittingEmptySubsequences: true).joined(separator: " ")
         return one.count > max ? String(one.prefix(max - 1)) + "…" : one
+    }
+
+    /// What a file from the other side may be called on this one: a name and never a path, nothing hidden, nothing that makes
+    /// one kind of file look like another, and short enough for every disk. Its ending stays, whatever else has to go.
+    public static func fileName(_ s: String) -> String {
+        let end = String(String.UnicodeScalarView(s.unicodeScalars.suffix(2000)))       // no real name is longer, and it stands at the end
+        let last = end.precomposedStringWithCanonicalMapping.split(separator: "/").last.map(String.init) ?? ""
+        let name = String(text(last.replacingOccurrences(of: ":", with: "-"), max: 255).drop { $0 == "." || $0 == " " })
+        guard !name.isEmpty else { return "File" }
+        let dot = name.lastIndex(of: ".").flatMap { name[$0...].utf8.count <= 20 ? $0 : nil } ?? name.endIndex
+        var stem = String(name[..<dot])
+        while stem.utf8.count + name[dot...].utf8.count > 200 { stem.removeLast() }
+        return (stem.isEmpty ? "File" : stem) + name[dot...]
     }
 }

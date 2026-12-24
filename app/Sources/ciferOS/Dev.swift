@@ -162,7 +162,7 @@ enum Dev {
         case "losedesktop": Task { if let m = c.desktop?.machine { await m.cutPower(); m.onStop?(nil) } }
         case "bridgeline": Task { print("bridgeline", await bridge() ?? "none"); fflush(stdout) }
         case "quit": exit(0)
-        default: if !DevVault.run(c, verb, rest) { print("unknown:", verb) }
+        default: if !DevVault.run(c, verb, rest), !DevCrossing.run(c, verb, rest) { print("unknown:", verb) }
         }
         fflush(stdout)
     }
@@ -203,18 +203,18 @@ enum Dev {
     }
 
     @MainActor private static var typing: Task<Void, Never>?
-    /// Key codes of a Mac keyboard, sent to the desktop's screen only: "0 c0 s12" is A, Command A, Shift Q.
-    /// `whole` takes the way a real key takes: the window is asked first, then the menu bar, then the desktop.
+    /// Key codes of a Mac keyboard, sent to the desktop's screen only: "0 c0 s12" is A, Command A, Shift Q, and "v51" is the panic key.
+    /// `whole` takes the way a real key takes: the window is asked first, or macOS's panel on it, then the menu bar, then the desktop.
     @MainActor private static func press(_ codes: String, whole: Bool = false) async {
         func find(_ v: NSView?) -> Screen.Holder? { v.flatMap { v in v as? Screen.Holder ?? v.subviews.lazy.compactMap(find).first } }
         guard let v = NSApp.windows.lazy.compactMap({ find($0.contentView) }).first, let w = v.window else { return print("keys: no screen") }
-        let held: [Character: (UInt16, NSEvent.ModifierFlags, UInt)] = ["c": (55, .command, 8), "s": (56, .shift, 2), "o": (58, .option, 32)]
+        let held: [Character: (UInt16, NSEvent.ModifierFlags, UInt)] = ["c": (55, .command, 8), "s": (56, .shift, 2), "o": (58, .option, 32), "v": (55, [.command, .option], 40)]
         let letters: [UInt16: String] = [0: "a", 1: "s", 2: "d", 3: "f", 4: "h", 5: "g", 6: "z", 7: "x", 8: "c", 9: "v", 11: "b", 12: "q", 13: "w", 14: "e", 15: "r", 16: "y", 17: "t", 31: "o", 32: "u", 34: "i", 35: "p",
                                          36: "\r", 37: "l", 38: "j", 40: "k", 45: "n", 46: "m", 48: "\t", 49: " ", 51: "\u{7F}", 53: "\u{1B}", 125: "\u{F701}", 126: "\u{F700}"]
         for k in codes.split(separator: " ") {
             let mod = held[k.first!], code = UInt16(mod == nil ? k : k.dropFirst()) ?? 0, flags = mod.map { NSEvent.ModifierFlags(rawValue: $0.1.rawValue | $0.2) } ?? []
             func event(_ t: NSEvent.EventType, _ c: UInt16, _ f: NSEvent.ModifierFlags) -> NSEvent {
-                NSEvent.keyEvent(with: t, location: .zero, modifierFlags: f, timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: w.windowNumber, context: nil, characters: letters[c] ?? "a", charactersIgnoringModifiers: letters[c] ?? "a", isARepeat: false, keyCode: c)!
+                NSEvent.keyEvent(with: t, location: .zero, modifierFlags: f, timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: (w.attachedSheet ?? w).windowNumber, context: nil, characters: letters[c] ?? "a", charactersIgnoringModifiers: letters[c] ?? "a", isARepeat: false, keyCode: c)!
             }
             // `whole`: the same door as the real keyboard, so the menu bar and ciferOS's own shortcuts get their say.
             func give(_ e: NSEvent) { if whole { NSApp.sendEvent(e) } else if e.type == .keyDown { v.keyDown(with: e) } else if e.type == .keyUp { v.keyUp(with: e) } else { v.flagsChanged(with: e) } }
@@ -302,6 +302,48 @@ enum DevVault {
         case "sessions": NotificationCenter.default.post(name: .init("dev.sessions"), object: nil)
         case "keeper": print("keeper shelf \(k.onShelf) key \(k.hasKey) unlocked \(k.unlocked) cards", k.cards.map { "\($0.id) “\($0.name)” files \($0.files) sites \($0.sites) \($0.place?.roomName ?? "mac")\(k.isHere($0) ? " here" : "")" },
                              "remote", k.remote.map(\.id), "link", k.link, "work", k.work as Any, "problem", k.problem ?? "-", "foreign \(k.foreign) strangers \(k.strangers) phrases \(k.phrases.count) wanted \(k.wanted ?? "-")", "keepable", k.keepable as Any)
+        default: return false
+        }
+        return true
+    }
+}
+
+/// A file that hangs over the window without a hand, and answers to the panel that no program may press. What comes before and after is the app's own.
+@MainActor enum DevCrossing {
+    @MainActor final class Hand: NSObject, NSDraggingInfo {
+        let draggingPasteboard = NSPasteboard(name: .init("network.cifer.os.test.drag.\(getpid())")), draggingDestinationWindow: NSWindow?
+        init(_ files: [URL], over w: NSWindow) { draggingDestinationWindow = w; super.init(); draggingPasteboard.clearContents(); draggingPasteboard.writeObjects(files as [NSURL]) }
+        let draggingSourceOperationMask: NSDragOperation = [.copy, .generic, .move], draggingLocation = NSPoint(x: 200, y: 200), draggedImageLocation = NSPoint.zero, draggedImage: NSImage? = nil
+        let draggingSource: Any? = nil, draggingSequenceNumber = 1, springLoadingHighlight = NSSpringLoadingHighlight.none
+        var draggingFormation = NSDraggingFormation.default, animatesToDestination = false, numberOfValidItemsForDrop = 1
+        func slideDraggedImage(to screenPoint: NSPoint) {}
+        func resetSpringLoading() {}
+        func enumerateDraggingItems(options: NSDraggingItemEnumerationOptions = [], for view: NSView?, classes: [AnyClass], searchOptions: [NSPasteboard.ReadingOptionKey: Any] = [:], using block: (NSDraggingItem, Int, UnsafeMutablePointer<ObjCBool>) -> Void) {}
+    }
+    private static var hand: Hand?
+
+    static func run(_ c: Computer, _ verb: String, _ rest: String) -> Bool {
+        let x = c.crossing
+        guard let me = NSApp.delegate as? AppDelegate, let w = me.window else { return false }
+        let door = w as AnyObject           // macOS speaks to the window, and the window has to pass it on
+        switch verb {
+        case "drag":        // drag /one|/two
+            hand = Hand(rest.split(separator: "|").map { URL(fileURLWithPath: String($0)) }, over: w)
+            print("drag", (w.value(forKey: "registeredDraggedTypes") as? [NSPasteboard.PasteboardType])?.contains(.fileURL) != true ? "not seen" : door.draggingEntered?(hand!) == .copy ? "welcome" : "refused")
+        case "dragaway": door.draggingExited?(hand); hand = nil
+        case "drop": if let h = hand { print("drop", door.draggingUpdated?(h) != [] && door.prepareForDragOperation?(h) == true && door.performDragOperation?(h) == true ? "taken" : "refused"); door.draggingEnded?(h); h.draggingPasteboard.releaseGlobally(); hand = nil }
+        case "save": me.saveOut()
+        case "pick": if let f = x.files?.first(where: { $0.name == rest }) { x.warn(of: f) } else { print("pick: not there") }
+        case "where": c.askWhere()
+        case "nowhere": x.panel?.cancel(nil)
+        case "saveto": c.save(to: URL(fileURLWithPath: rest))
+        case "stopfile": x.cancel()
+        case "nosave": withAnimation(.cifer(0.35)) { x.close() }
+        case "crossing":
+            let sheet: String = switch x.sheet { case .choose: "choose"; case .warn(let f): "warn \(f.name) in \(f.folder) \(f.bytes)"; case nil: "none" }
+            print("crossing sheet", sheet, "| files", x.files.map { $0.map(\.name).joined(separator: "/") } ?? "-", "| moving", x.moving.map { "\($0.name) \($0.out ? "out" : "in")" } ?? "none",
+                  "| panel", x.panel.map { "\($0.nameFieldStringValue) \($0.directoryURL?.lastPathComponent ?? "-") sheet \(w.attachedSheet === $0)" } ?? "none", "| problem", x.problem ?? "none",
+                  "| note", c.note?.text ?? "none", "| keyboard", w.firstResponder is Screen.Holder ? "desktop" : "ciferOS", "| saved \(x.saved) | shared folders \(c.hardware?.sharedFolders ?? -1)")
         default: return false
         }
         return true

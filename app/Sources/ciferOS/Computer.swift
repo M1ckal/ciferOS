@@ -31,6 +31,7 @@ final class Computer {
     var palette = false
     let settings = Settings()
     let keeper = Keeper()
+    let crossing = Crossing()
 
     struct Note: Equatable, Identifiable { let id = UUID(); let text: String; var symbol: String? }
 
@@ -135,7 +136,7 @@ final class Computer {
         line = .offline; gatewayAt = nil; desktopAt = nil; torAt = nil
         windows = []; opening = []; route = []; checks = []; testing = false
         down = 0; up = 0; history = [Double](repeating: 0, count: 60); traffic = Switchboard.Traffic()
-        panel = nil; palette = false; note = nil; stalled = false; hushed = false; choosingWay = false; closing = false
+        panel = nil; palette = false; note = nil; stalled = false; hushed = false; choosingWay = false; closing = false; crossing.saved = false
     }
 
     static func explain(_ e: Error) -> String {
@@ -396,7 +397,8 @@ final class Computer {
 
     func askToLeave() {
         guard phase == .on else { return }
-        show(.leaving) { panel = nil; palette = false }
+        if crossing.moving != nil { return say("One moment. A file is still on its way.") }
+        show(.leaving) { panel = nil; palette = false; crossing.close() }
         Task { await keeper.look(at: desktop) }
     }
 
@@ -448,6 +450,7 @@ final class Computer {
     private(set) var turn = 0
 
     private func stop() async {
+        await crossing.end()
         ticking?.cancel()
         tor?.close()
         let machines = [desktop?.machine, gateway?.machine].compactMap { $0 }
@@ -463,7 +466,7 @@ final class Computer {
     /// The desktop powered off by itself.
     private func lost() {
         guard phase == .on || phase == .starting || phase == .leaving else { return }
-        Task { await stop(); show(.broken("The desktop switched off by itself. Nothing of it is left.")) }
+        Task { await stop(); show(.broken("The desktop switched off by itself. What you had not kept is gone.")) }
     }
 
     #if CIFER_DEV
@@ -474,7 +477,7 @@ final class Computer {
     /// The panic key. The screen goes first, then the power, then the app.
     func vanish() {
         NSApp.windows.forEach { $0.orderOut(nil) }
-        Task { await stop(); exit(0) }
+        Task { await stop(); await Crossing.forgetBeforeTheEnd(); exit(0) }
         DispatchQueue.global().asyncAfter(deadline: .now() + 1.5) { exit(0) }
     }
 }

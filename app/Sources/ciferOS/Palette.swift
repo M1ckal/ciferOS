@@ -61,6 +61,7 @@ struct Palette: View {
         if c.line != .connected, c.line != .cut { out.append(Row(id: "online", symbol: "arrow.trianglehead.branch", title: c.line == .offline ? "Go online" : "Another way out", detail: "Tor, a bridge or offline") { withAnimation(.cifer()) { c.choosingWay = true } }) }
         out.append(Row(id: "paste", symbol: "doc.on.clipboard", title: "Paste from Mac", detail: "Once  ⇧⌘V") { c.pasteFromMac() })
         out.append(Row(id: "copy", symbol: "arrow.up.doc.on.clipboard", title: "Copy to Mac", detail: "⇧⌘C") { c.copyToMac() })
+        out.append(Row(id: "save", symbol: "arrow.up.doc", title: "Save a file to your Mac", detail: "Out of this desktop") { c.askToSave() })
         out.append(Row(id: "leave", symbol: "rectangle.portrait.and.arrow.right", title: "Leave", detail: "Keep something, or nothing") { c.askToLeave() })
         guard !q.isEmpty else { return Array(out.prefix(9)) }
         out = out.filter { $0.title.localizedCaseInsensitiveContains(q) || $0.id.hasPrefix(q.lowercased()) }

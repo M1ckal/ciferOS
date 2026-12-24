@@ -2,7 +2,8 @@
 """The desktop's half of the conversation with the Mac.
 
 The Mac draws the bar, the dock and everything about the vault. This small service opens
-windows, tells the Mac which ones exist, and packs or unpacks what the person wants to keep.
+windows, tells the Mac which ones exist, packs or unpacks what the person wants to keep, and
+takes or hands over the one file they chose. It never starts any of this: it only answers.
 It listens on one wire that only the Mac can reach. The Mac treats every answer as untrusted.
 """
 import asyncio
@@ -12,9 +13,12 @@ import pathlib
 import shutil
 import signal
 import socket
+import stat
 import struct
 import subprocess
 import sys
+import tempfile
+from urllib.parse import quote, unquote_to_bytes
 
 sys.path.insert(0, '/usr/lib/cifer')
 import keep      # noqa: E402  what survives, and how it is packed
@@ -218,6 +222,13 @@ class Agent:
     async def do_keepable(self, m):
         return await asyncio.to_thread(keep.summary)
 
+    async def do_files(self, m):
+        """What the person can choose from, to save on the Mac. A name can be any bytes, and JSON carries only text: so there is
+        one spelling to read and one to find the file again."""
+        text = lambda path: os.fsencode(path).decode('utf-8', 'replace')
+        return {'files': [{'path': quote(os.fsencode(p)), 'name': text(p.name), 'folder': text(p.parent.relative_to(HOME)), 'bytes': size}
+                          for p, size in await asyncio.to_thread(keep.offers)]}
+
     async def do_leaktest(self, m):
         loop = asyncio.get_running_loop()
         say = lambda check: loop.call_soon_threadsafe(self.tell, {'event': 'leak', 'check': check})
@@ -236,7 +247,7 @@ class Agent:
         code, out = await self.run('/bin/bash', '-c', m['run'], wait=float(m.get('wait', 20)))
         return {'code': code, 'out': out.decode('utf-8', 'replace')}
 
-    # Two orders are followed by raw bytes instead of a line of text.
+    # Four orders are followed by raw bytes instead of a line of text.
 
     async def pack(self, m, write):
         write.write(b'{"ok":true}\n')
@@ -261,6 +272,46 @@ class Agent:
         out = await p.stdout.read()
         write.write((out if await p.wait() == 0 else b'{"error":"the sealed session did not open"}') + b'\n')
 
+    async def take(self, m, read, write):
+        """One file from the Mac. It appears in the Vault folder when it is whole, and takes the place of no other."""
+        name, left = m['name'], int(m['bytes'])
+        if '/' in name or name in ('', '.', '..') or left < 0:
+            raise ValueError('not a file name')
+        if left > keep.room():
+            return write.write(b'{"error":"There is not enough room for it in this desktop."}\n')
+        write.write(b'{"ok":true}\n')
+        fd, half = tempfile.mkstemp(dir=HOME, prefix='.arriving-')
+        try:
+            with open(fd, 'wb') as f:
+                while left and (some := await read.read(min(left, 1 << 18))):
+                    f.write(some)
+                    left -= len(some)
+            if left:
+                raise ConnectionError('the Mac hung up')
+            VAULT.mkdir(exist_ok=True)
+            name = keep.free(name, set(os.listdir(VAULT)))
+            os.link(half, VAULT / name)
+            write.write(json.dumps({'ok': True, 'name': name}).encode() + b'\n')
+        finally:
+            pathlib.Path(half).unlink(missing_ok=True)
+
+    async def give(self, m, write):
+        """One file for the Mac: first how big it is, then exactly that many bytes."""
+        try:
+            f = open(unquote_to_bytes(m['path']), 'rb', opener=lambda path, flags: os.open(path, flags | os.O_NOFOLLOW | os.O_NONBLOCK))
+        except OSError:
+            return write.write(b'{"error":"That file is no longer there."}\n')
+        with f:
+            s = os.fstat(f.fileno())
+            if not stat.S_ISREG(s.st_mode):
+                return write.write(b'{"error":"That is not a file."}\n')
+            write.write(b'{"ok":true,"bytes":%d}\n' % s.st_size)
+            left = s.st_size
+            while left and (some := f.read(min(left, 1 << 18))):
+                write.write(some)
+                left -= len(some)
+                await write.drain()
+
     async def serve(self, read, write):
         if write.get_extra_info('peername')[0] != MAC:
             return write.close()
@@ -273,10 +324,16 @@ class Agent:
                 if m['do'] == 'unpack':
                     await self.unpack(m, read, write)
                     break
+                if m['do'] == 'take':
+                    await self.take(m, read, write)
+                    break
+                if m['do'] == 'give':
+                    await self.give(m, write)
+                    break
                 if m['do'] == 'hello':
                     self.listeners.add(write)
                 asyncio.ensure_future(self.answer(m, write))
-        except (ConnectionError, ValueError, KeyError):
+        except (OSError, ValueError, KeyError):
             pass
         finally:
             self.listeners.discard(write)

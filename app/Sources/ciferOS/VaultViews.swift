@@ -126,6 +126,19 @@ struct Problem: View {
     }
 }
 
+/// The heading of a question that lies over the whole window.
+struct SheetTitle: View {
+    let kicker: String, title: String, detail: String
+    init(_ kicker: String, _ title: String, _ detail: String) { self.kicker = kicker; self.title = title; self.detail = detail }
+    var body: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            Text(kicker).kicker(Ink.sealSoft)
+            Text(title).geist(38, 590, tracking: -0.056).fixedSize(horizontal: false, vertical: true)
+            if !detail.isEmpty { Text(detail).geist(15.5, 400, tracking: -0.015).lineSpacing(3).foregroundStyle(Ink.sub).fixedSize(horizontal: false, vertical: true).padding(.top, 3) }
+        }
+    }
+}
+
 /// What the keeper is doing, as a ring that closes.
 struct WorkRing: View {
     @Environment(\.accessibilityReduceMotion) private var still
@@ -393,6 +406,7 @@ struct VaultPanel: View {
             if let p = k.problem { Problem(text: p) }
             ConnectCard().id("connect")
             sessions
+            files
             words
         }
         // The code, and the choice of a room after it, have to be in sight, in a low window too.
@@ -435,6 +449,19 @@ struct VaultPanel: View {
             }
             .padding(14).frame(maxWidth: .infinity, alignment: .leading).card(15).transition(.opacity)
         }
+    }
+
+    /// Between this desktop and the Mac around it, both ways in one place.
+    private var files: some View {
+        HStack {
+            VStack(alignment: .leading, spacing: 3) {
+                Text("Files to and from your Mac").geist(15.5, 580, tracking: -0.025)
+                Text("Drop one on the window to bring it in.").geist(13, 400).foregroundStyle(Ink.sub)
+            }
+            Spacer()
+            Button("Save to Mac") { c.askToSave() }.buttonStyle(QuietButton(size: 14, height: 34)).fixedSize()
+        }
+        .padding(16).card()
     }
 
     @ViewBuilder private var words: some View {
@@ -593,13 +620,7 @@ struct WordsSheet: View {
         }
     }
     private func close() { withAnimation(.cifer(0.35)) { c.keeper.sheet = nil; c.keeper.wanted = nil } }
-    private func title(_ k: String, _ h: String, _ d: String) -> some View {
-        VStack(alignment: .leading, spacing: 9) {
-            Text(k).kicker(Ink.sealSoft)
-            Text(h).geist(38, 590, tracking: -0.056)
-            Text(d).geist(15.5, 400, tracking: -0.015).lineSpacing(3).foregroundStyle(Ink.sub).fixedSize(horizontal: false, vertical: true).padding(.top, 3)
-        }
-    }
+    private func title(_ k: String, _ h: String, _ d: String) -> some View { SheetTitle(k, h, d) }
 
     private var shown: [String] { let all = c.keeper.phrases; return all.isEmpty ? [] : all[min(older, all.count - 1)].words }
     private var list: some View {

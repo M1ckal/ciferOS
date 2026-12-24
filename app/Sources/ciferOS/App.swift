@@ -18,7 +18,7 @@ struct Main {
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     let computer = Computer()
-    private var window: NSWindow!
+    private(set) var window: NSWindow!
     private var keys: Any?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -40,6 +40,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         window.isRestorable = false            // macOS would otherwise save a picture of the window
         window.sharingType = computer.settings.hidden ? .none : .readOnly
         window.delegate = self
+        window.registerForDraggedTypes([.fileURL])
         #if CIFER_DEV
         window.contentView = Dev.Eager(rootView: AnyView(Root().environment(computer)))
         #else
@@ -58,7 +59,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     /// never say when a key pressed with Command is let go, and the desktop would think it is still held.
     private func take(_ e: NSEvent) -> Bool {
         if e.type == .keyDown, shortcut(e) { return true }
-        guard e.modifierFlags.contains(.command), computer.phase == .on, let desk = window.firstResponder as? Screen.Holder else { return false }
+        guard window.attachedSheet == nil, e.modifierFlags.contains(.command), computer.phase == .on, let desk = window.firstResponder as? Screen.Holder else { return false }
         if e.type == .keyUp { desk.keyUp(with: e); return true }
         if !menu(e) { desk.keyDown(with: e) }
         return true
@@ -81,14 +82,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private func shortcut(_ e: NSEvent) -> Bool {
         let f = e.modifierFlags.intersection([.command, .option, .control, .shift])
         if e.keyCode == 51, f == [.command, .option] { computer.vanish(); return true }
+        guard window.attachedSheet == nil else { return false }         // macOS is asking where to save a file
         if e.keyCode == 53, f.isEmpty {
             if computer.keeper.sheet != nil { withAnimation(.cifer(0.3)) { computer.keeper.sheet = nil }; return true }
+            if computer.crossing.sheet != nil { withAnimation(.cifer(0.3)) { computer.crossing.close() }; return true }
             if computer.palette { withAnimation(.cifer(0.25)) { computer.palette = false }; return true }
             if computer.choosingWay { withAnimation(.cifer(0.3)) { computer.choosingWay = false }; return true }
             if computer.phase == .leaving { if computer.keeper.work == nil { computer.stay() }; return true }
             if computer.panel != nil { withAnimation(.cifer(0.35)) { computer.panel = nil }; return true }
         }
-        guard computer.phase == .on, f == [.command], e.means("k") else { return false }
+        guard computer.phase == .on, computer.crossing.sheet == nil, f == [.command], e.means("k") else { return false }
         withAnimation(.cifer(0.3)) { computer.palette.toggle() }
         return true
     }
@@ -100,6 +103,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         default: return .terminateNow
         }
     }
+    func applicationWillTerminate(_ notification: Notification) { Crossing.forgetNow() }
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
     func applicationSupportsSecureRestorableState(_ app: NSApplication) -> Bool { true }
     func windowShouldClose(_ sender: NSWindow) -> Bool {
@@ -115,12 +119,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     @objc func toggleHidden() {
         computer.settings.hidden.toggle()
         window.sharingType = computer.settings.hidden ? .none : .readOnly
+        computer.crossing.panel?.sharingType = window.sharingType
     }
     @objc func vanish() { computer.vanish() }
     @objc func proof() { withAnimation(.cifer(0.45)) { computer.panel = computer.panel == .proof ? nil : .proof } }
     @objc func vault() { withAnimation(.cifer(0.45)) { computer.panel = computer.panel == .vault ? nil : .vault } }
     @objc func pasteIn() { computer.pasteFromMac() }
     @objc func copyOut() { computer.copyToMac() }
+    @objc func saveOut() { computer.askToSave() }
 
     func validateMenuItem(_ item: NSMenuItem) -> Bool {
         if item.action == #selector(cut) { item.title = computer.line == .cut ? "Restore the Line" : "Cut the Line"; return computer.phase == .on && computer.line != .offline }
@@ -151,7 +157,8 @@ enum Menus {
                          item("Hide ciferOS", #selector(NSApplication.hide(_:)), "h"), item("Quit ciferOS", #selector(NSApplication.terminate(_:)), "q")])
         menu("Edit", [item("Cut", #selector(NSText.cut(_:)), "x"), item("Copy", #selector(NSText.copy(_:)), "c"), item("Paste", #selector(NSText.paste(_:)), "v"),
                       item("Select All", #selector(NSText.selectAll(_:)), "a")])
-        menu("Desktop", [item("Paste from Mac", #selector(AppDelegate.pasteIn), "v", [.command, .shift], d), item("Copy to Mac", #selector(AppDelegate.copyOut), "c", [.command, .shift], d), .separator(),
+        menu("Desktop", [item("Paste from Mac", #selector(AppDelegate.pasteIn), "v", [.command, .shift], d), item("Copy to Mac", #selector(AppDelegate.copyOut), "c", [.command, .shift], d),
+                         item("Save File to Mac…", #selector(AppDelegate.saveOut), "", [], d), .separator(),
                          item("New Identity", #selector(AppDelegate.identity), "u", [.command, .shift], d), item("Cut the Line", #selector(AppDelegate.cut), "x", [.command, .shift], d), .separator(),
                          item("Leave…", #selector(AppDelegate.leave), "", [], d), item("Vanish", #selector(AppDelegate.vanish), "\u{8}", [.command, .option], d)])
         menu("View", [item("Proof", #selector(AppDelegate.proof), "1", [.command, .shift], d), item("Vault", #selector(AppDelegate.vault), "2", [.command, .shift], d), .separator(),
@@ -179,6 +186,7 @@ struct Root: View {
             if c.phase == .starting { BootView().background(Ink.night).seen("starting").transition(.asymmetric(insertion: .opacity, removal: .opacity.combined(with: .scale(scale: 1.06)))).zIndex(4) }
             if c.phase == .leaving { LeaveView().seen("leave").transition(.opacity).zIndex(5) }
             if c.choosingWay, c.phase == .on { WaySheet().seen("ways").transition(.opacity).zIndex(6) }
+            if let s = c.crossing.sheet, c.phase == .on { SaveSheet(sheet: s).seen("save").transition(.opacity).zIndex(6) }
             if let s = c.keeper.sheet { WordsSheet(sheet: s).seen("words").transition(.opacity).zIndex(7) }
         }
         .ignoresSafeArea()

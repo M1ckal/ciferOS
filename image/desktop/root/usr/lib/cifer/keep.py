@@ -109,10 +109,29 @@ def free(name, taken):
     return new
 
 
+def offers():
+    """What could be saved on the Mac: every file a person can see, the newest first. Each with its size."""
+    seen = []
+    for p in (*files(), *loose()):
+        try:
+            if not p.name.endswith('.part') and not any(part[0] == '.' for part in p.relative_to(HOME).parts):
+                s = p.stat()
+                seen.append((s.st_mtime, s.st_size, p))
+        except OSError:  # gone since a moment ago
+            pass
+    return [(p, size) for _, size, p in sorted(seen, reverse=True)[:1000]]
+
+
+def room():
+    """How big a file may still come in. Everything here lies in memory, and the apps need some of that too."""
+    disk = os.statvfs(HOME)
+    memory = int(re.search(r'MemAvailable:\s+(\d+)', pathlib.Path('/proc/meminfo').read_text()).group(1)) << 10
+    return min(disk.f_bavail * disk.f_frsize, memory - (400 << 20))
+
+
 def summary():
-    all_files = [(p, p.stat()) for p in files()]
+    kept = [p.stat().st_size for p in files()]
     others = [p.stat().st_size for p in loose()]
-    recent = sorted(all_files, key=lambda x: -x[1].st_mtime)[:40]
     signins = 0
     db = PROFILE / 'cookies.sqlite'
     if db.exists():
@@ -121,9 +140,7 @@ def summary():
                 signins = c.execute('select count(distinct host) from moz_cookies').fetchone()[0]
         except sqlite3.Error:
             pass
-    return {'files': len(all_files), 'bytes': sum(s.st_size for _, s in all_files),
-            'names': [{'name': str(p.relative_to(VAULT))[:200], 'bytes': s.st_size} for p, s in recent],
-            'notes': sum(1 for _ in notes()), 'loose': len(others), 'looseBytes': sum(others),
+    return {'files': len(kept), 'bytes': sum(kept), 'notes': sum(1 for _ in notes()), 'loose': len(others), 'looseBytes': sum(others),
             'sites': signins, 'browser': bool(browser_pids())}
 
 

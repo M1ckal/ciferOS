@@ -73,9 +73,17 @@ The pictures were taken on a private test network, and the countries on the rout
 | Disk it can write to | None. It runs from memory, over two read-only images |
 | Shared folder, camera, microphone | None |
 | Your clipboard | Only what you send across yourself, for one paste |
+| Your files | Only a copy of the one you drop on the window |
 | The bar, the dock and the Vault screens | Drawn by the Mac, outside the desktop. All it can add to them is words and numbers, such as the titles of its windows |
 
 Tor runs in a second, smaller machine with its own firewall. If Tor stops, that machine switches its network card off. The desktop never had one.
+
+## Files in and out
+
+- **In:** drop a file from the Finder on the window. A copy goes into the Vault folder.
+- **Out:** press ⌘K, type `save` and choose **Save a file to your Mac**. The button is also in the Vault panel. ciferOS warns you first, then macOS asks where to put it.
+
+One file at a time, and only when you do it. The desktop cannot ask for a file or send one, and there is still no shared folder.
 
 ## CIFER Vault
 
@@ -125,7 +133,7 @@ Inside the desktop ⌘ works as on a Mac: ⌘C, ⌘V, ⌘S, ⌘T, ⌘W. ⌘` goe
 |---|---|---|
 | Comes as | One Mac app, 401 MB, built on your Mac | Two ready-made machines for VMware Fusion or UTM, about 7.7 GB to download and 45 GB free |
 | The desktop's way out | No network card, only wires to Tor | One network card, on a private link to the gateway |
-| When you leave | Everything is gone except what you seal | Your choice at every start: gone, or kept |
+| When you leave | Everything is gone except what you sealed or saved to the Mac | Your choice at every start: gone, or kept |
 | Things are kept | In CIFER Vault, or as locked files on the Mac | On the desktop's encrypted disk |
 | Tor bridges | Yes | No |
 | Browser | Firefox from Debian, hardened | Tor Browser |
@@ -140,7 +148,7 @@ Take Ombra if you need Tor Browser, a wallet, a messenger or a desktop that stay
 - **It does not hide that you use Tor,** unless you go through a bridge. In some countries that matters.
 - **It does not protect you from your own Mac.** Whoever controls the Mac sees what you see. So does any program that may record the screen, unless you turn on View → Hide from Screenshots and Screen Sharing. macOS also remembers that the app was opened, and may put a machine's memory in its encrypted swap file.
 - **It does not make you anonymous where you sign in.** That includes CIFER Vault, which knows your account.
-- **It does not carry files between the Mac and the desktop.** Text can be pasted across, files cannot. Fetch them with the browser inside, and seal what you want to keep.
+- **It does not protect a file you save to your Mac.** There it can go online without Tor, and a bad one can harm your Mac. It stays there, unlocked, until you delete it. If you only want to keep a file, seal it.
 - **It does not update itself.** It reminds you after two weeks. Then it is up to you to [update it](#keep-it-fresh), which brings the security fixes for ciferOS, Linux, the browser and Tor.
 
 **Not tried yet:** a whole evening on the real Tor network with the real CIFER Vault, bridges other than obfs4, a Mac that really goes to sleep, and a Developer ID signature. The [threat model](docs/THREAT_MODEL.md) goes through all of it.
@@ -151,7 +159,7 @@ Take Ombra if you need Tor Browser, a wallet, a messenger or a desktop that stay
 ./build.sh test
 ```
 
-This builds a private Tor network, plays the intruder on both machines, and spends six evenings with the app. It takes a few minutes and opens the app's window now and then. After the first time it needs no internet. It also needs [Node](https://nodejs.org) (tested with 24). What it tries is written down in [`tests`](tests) and [`app/Sources/ciferctl`](app/Sources/ciferctl).
+This builds a private Tor network, plays the intruder on both machines, and spends seven evenings with the app. It takes a few minutes and opens the app's window now and then. After the first time it needs no internet. It also needs [Node](https://nodejs.org) (tested with 24). What it tries is written down in [`tests`](tests) and [`app/Sources/ciferctl`](app/Sources/ciferctl).
 
 ## Taking part
 

@@ -122,11 +122,37 @@ extension Attack {
         let t6 = Date(); var worst = 0, lists = 0
         d.onWindows = { _ in lists += 1 }
         late = 0
-        while Date().timeIntervalSince(t6) < 14 { let t = Date(); try await Task.sleep(for: .milliseconds(20)); late = max(late, Date().timeIntervalSince(t) - 0.02); worst = max(worst, d.windows.count) }
+        while Date().timeIntervalSince(t6) < 20 { let t = Date(); try await Task.sleep(for: .milliseconds(20)); late = max(late, Date().timeIntervalSince(t) - 0.02); worst = max(worst, d.windows.count) }
         let bad = d.windows.filter { $0.title.count > 120 || ($0.title + $0.app).unicodeScalars.contains { $0.value < 32 || (0x202A...0x202E).contains($0.value) || (0x2066...0x2069).contains($0.value) } }
         check("lies and noise stay harmless", worst > 0 && worst <= 200 && bad.isEmpty && late < 0.25, "\(lists) lists drawn, \(worst) windows shown of 5000 claimed, \(bad.count) with tricks in their names, window stuck for at most \(Int(late * 1000)) ms")
         let t7 = Date(), answer = try? await d.ask("keepable", within: 2)
         check("a desktop that never answers does not hang the Mac", answer == nil && Date().timeIntervalSince(t7) < 3, String(format: "gave up after %.1f s", Date().timeIntervalSince(t7)))
+
+        // Then it is asked for files, one after the other.
+        let mac = FileManager.default.temporaryDirectory.appendingPathComponent("ciferos-hostile-\(getpid())"), kept = { (try? FileManager.default.contentsOfDirectory(atPath: mac.path)) ?? [] }
+        try FileManager.default.createDirectory(at: mac, withIntermediateDirectories: true); defer { try? FileManager.default.removeItem(at: mac) }
+        late = 0
+        let window = Task { while !Task.isCancelled { let t = Date(); try await Task.sleep(for: .milliseconds(20)); late = max(late, Date().timeIntervalSince(t) - 0.02) } }
+        let offers = (try? await d.files()) ?? []
+        let odd = offers.filter { $0.name.isEmpty || $0.name.hasPrefix(".") || $0.name.utf8.count > 255 || $0.bytes < 0 || $0.folder.count > 80 || ($0.name + $0.folder).unicodeScalars.contains { $0.value < 32 || $0.value == 0x202E || $0.value == 0x2066 } || $0.name.contains("/") }
+        check("files that do not exist cannot have dangerous names", offers.count > 500 && offers.count <= 1000 && odd.isEmpty && Set(offers.map(\.id)).count == offers.count, "\(offers.count) shown, \(odd.count) with tricks in their names")
+        var fell: [String] = []; let t9 = Date()
+        for o in offers.prefix(10) where o.id != "too much" {
+            do { try await d.save(o, to: mac.appendingPathComponent(o.name), patience: 1); fell.append(o.id) } catch {}
+        }
+        if let huge = offers.first(where: { $0.id == "huge" }) { do { try await d.save(huge, to: mac.appendingPathComponent("huge")); fell.append("huge") } catch {} } else { fell.append("no huge one") }
+        check("a file that is not what was shown is not saved", fell.isEmpty && kept().isEmpty && Date().timeIntervalSince(t9) < 8, fell.isEmpty ? String(format: "ten lies in %.1f s, nothing left on the Mac", Date().timeIntervalSince(t9)) : "saved: \(fell) \(kept())")
+        if let much = offers.first(where: { $0.id == "too much" }) { try? await d.save(much, to: mac.appendingPathComponent("much"), patience: 5) }
+        let size = (try? Data(contentsOf: mac.appendingPathComponent("much")))?.count ?? -1
+        check("one that never ends stops where it should", size == 1 << 20 && kept() == ["much"], "\(size) bytes of 1048576")
+        let mine = mac.appendingPathComponent("mine.bin"), deaf = mac.appendingPathComponent("nobody reads"); try Data(count: 30 << 20).write(to: mine); try Data(count: 30 << 20).write(to: deaf)
+        let t10 = Date(), name = try? await d.bring(mine)
+        var hung = ""
+        do { try await d.bring(deaf, patience: 1) } catch { hung = error.localizedDescription }
+        check("a file for a desktop that lies or does not listen", name == "evil" && hung == "The desktop did not answer." && Date().timeIntervalSince(t10) < 5, "“\(name ?? "-")”, then “\(hung)”")
+        window.cancel()
+        check("none of it holds up the Mac's window", late < 0.25, "stuck for at most \(Int(late * 1000)) ms")
+
         var took = 0, said = ""
         do { try await d.pack([.files], room: 200 << 20) { took += $0.count } } catch { said = error.localizedDescription }
         check("a session that never ends is not sealed", took <= 200 << 20 && took > 100 << 20 && said.contains("bigger"), "stopped after \(took >> 20) MB: \(said)")
