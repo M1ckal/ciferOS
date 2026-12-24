@@ -25,7 +25,7 @@ struct LaunchView: View {
                     else { words.transition(slide(-40)) }
                 }
                 Spacer(minLength: 20)
-                footer.padding(.bottom, 40).opacity(choosing ? 0 : 1)
+                VStack(alignment: .leading, spacing: 16) { if !choosing, !sessions { reminder.transition(.opacity) }; footer }.padding(.bottom, 40).opacity(choosing ? 0 : 1)
             }
             .padding(.leading, 76)
             .opacity(arrived ? 1 : 0)
@@ -57,6 +57,22 @@ struct LaunchView: View {
     }
 
     private func begin() { c.start() }
+
+    @ViewBuilder private var reminder: some View {
+        if let age = Upkeep.due(since: Bundle.main.object(forInfoDictionaryKey: "CiferFetched") as? String) {
+            HStack(alignment: .firstTextBaseline, spacing: 12) {
+                Image(systemName: "arrow.triangle.2.circlepath").font(.system(size: 12, weight: .semibold)).foregroundStyle(Ink.sealSoft)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("This ciferOS is \(age) old").geist(14, 560)
+                    HStack(alignment: .firstTextBaseline, spacing: 5) {
+                        Text("The browser and Tor may have been repaired since. In its folder, run").geist(14, 400).foregroundStyle(Ink.muted)
+                        Text("./build.sh update").mono(12.5, 500).foregroundStyle(Ink.sub).textSelection(.enabled)
+                    }
+                }
+            }
+            .seen("reminder")
+        }
+    }
 
     @ViewBuilder private var footer: some View {
         if let way = c.settings.route {

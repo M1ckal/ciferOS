@@ -16,6 +16,7 @@ say "it takes no orders from a program that starts it" "$(calls "$R" 'readLine|s
 say "the private Tor network is not in it" "$(ls "$R/$S" | grep -c testnet) $(ls "$D/$S" | grep -c testnet)" "0 1"
 same=yes; for f in kernel gateway.img desktop.img debian.squashfs cifer.squashfs; do cmp -s "$R/$S/$f" "$D/$S/$f" || same="$f differs"; done
 say "its machines are the ones that were tested" "$same" yes
+say "it knows the day its Linux, browser and Tor were fetched" "$(plutil -extract CiferFetched raw "$R/Contents/Info.plist")" "$(cat "$(dirname "$D")/../parts/day")"
 say "it may run machines and nothing else" "$(codesign -d --entitlements - --xml "$R" 2>/dev/null | plutil -convert json -o - -)" '{"com.apple.security.virtualization":true}'
 say "its signature holds, with the hardened runtime" "$(codesign --verify --strict "$R" 2>&1 && codesign -dv "$R" 2>&1 | grep -c 'runtime')" 1
 exit $bad

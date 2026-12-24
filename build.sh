@@ -3,7 +3,7 @@
 #
 #   ./build.sh            the app, in build/out (a few minutes the first time, seconds after that)
 #   ./build.sh run        the same, then opens it
-#   ./build.sh update     the newest Linux, Tor and browser, then the app. Worth doing every few weeks
+#   ./build.sh update     the newest Linux, Tor and browser, then the app. Worth doing every two weeks
 #   ./build.sh test       the app with test hooks, a private Tor network, and the checks in tests/run.sh
 #   ./build.sh dev        the app with test hooks, in build/work/dev
 #
@@ -40,8 +40,10 @@ GOT=$(sh build/fetch.sh "$K" $( [ "$WHAT" != update ] || echo newest )) || exit 
 ROOT=$(echo "$GOT" | head -1); LINUX=$(echo "$GOT" | tail -1)
 if [ "$WHAT" = update ]; then
     # And every package again, whatever is newest.
-    rm -rf "$K/apk"; rm -f "$W/stamps/gateway-root" "$W/stamps/desktop-base" "$W/stamps/testnet-root"; WHAT=app
+    rm -rf "$K/apk"; rm -f "$W/stamps/gateway-root" "$W/stamps/desktop-base" "$W/stamps/testnet-root" "$P/day"; WHAT=app
 fi
+# The day all of this was fetched. The app knows its age by it.
+[ -s "$P/day" ] || date -u +%F > "$P/day"
 
 say "Tool"
 sh build/swift.sh -c release --product ciferctl

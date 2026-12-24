@@ -433,18 +433,27 @@ def movers(folder):
 
 
 def update(folder):
-    """Somebody builds a new ciferOS while this one is open. The evening must not end with that."""
+    """A ciferOS of five weeks says so. Somebody builds a new one while it is open, and the evening must not end with that."""
     say = lambda *a: check('update', *a)
-    mine = folder + '/app'
+    mine, parts = folder + '/app', folder + '/parts'
     os.mkdir(mine)
-    subprocess.run(['cp', '-cR', WORK + '/dev/ciferOS.app', mine + '/ciferOS.app'], check=True)
+    subprocess.run(['cp', '-cR', WORK + '/parts', parts], check=True)
+
+    def build(fetched):
+        with open(parts + '/day', 'w') as f:
+            f.write(time.strftime('%Y-%m-%d', time.gmtime(time.time() - fetched * 86400)))
+        return subprocess.run(['sh', HERE + '/../build/app.sh', parts, mine, 'dev'], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+
+    old = build(36)
     binary = mine + '/ciferOS.app/Contents/MacOS/ciferOS'
     app, new = App(folder + '/home', binary), None
+    reminds = lambda a: a.sees('launch', within=8) and 'reminder shown' in a.ask('state', 'state ')
     try:
+        say('after five weeks the first screen says that it is time', old.returncode == 0 and reminds(app), old.stdout if old.returncode else app.screens())
         app.do('route offline', 'start')
         app.sees('desk', within=15)
         app.run('echo unsealed > ~/Vault/evening')
-        built = subprocess.run(['sh', HERE + '/../build/app.sh', WORK + '/parts', mine, 'dev'], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        built = build(0)
         say('a new build says that the old one is open', built.returncode == 0 and 'is open' in built.stdout, '' if built.returncode == 0 else built.stdout)
         time.sleep(1)
         alive = app.p.poll() is None
@@ -457,6 +466,7 @@ def update(folder):
             app.do('again', 'start')
             say('and starts another desktop', app.sees('desk', within=15), app.screens())
         new = App(folder + '/other', binary)
+        say('the new one has nothing to say about its age', new.sees('launch', within=8) and not reminds(new), new.screens())
         new.do('route offline', 'start')
         say('the new one opens', new.sees('desk', within=15), new.screens())
     finally:

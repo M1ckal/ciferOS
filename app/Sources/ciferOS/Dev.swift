@@ -146,7 +146,7 @@ enum Dev {
         case "shot": Task { await shoot(rest) }
         case "film": Task { await film(rest) }
         case "state": print("state", c.phase, c.line, "gateway", c.gatewayAt ?? -1, "desktop", c.desktopAt ?? -1, "tor", c.torAt ?? -1, c.windows.map(\.app), c.route, c.traffic, "trouble", c.trouble as Any,
-                            "checks \(c.checks.filter(\.ok).count)/\(c.checks.count)", "seen", seen.sorted().joined(separator: "+") + ".")
+                            "checks \(c.checks.filter(\.ok).count)/\(c.checks.count)", "reminder", seen.contains("reminder") ? "shown" : "none", "seen", seen.subtracting(["reminder"]).sorted().joined(separator: "+") + ".")
         case "hide": (NSApp.delegate as? AppDelegate)?.toggleHidden()
         case "sharing": print("sharing", NSApp.windows.contains { $0.sharingType == .none } ? "hidden" : "shown")
         case "clip": clipboard.clearContents(); clipboard.setString(rest, forType: .string)

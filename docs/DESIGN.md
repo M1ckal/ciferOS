@@ -148,6 +148,7 @@ Apple runs each machine in a process that may hold 256 open files, and the proce
 - **Alpine's base system** is pinned by hash. It holds Alpine's keys, and they vouch for the kernel and every package.
 - **The kernel** is the newest one that Alpine has signed. Alpine deletes old ones, so a pinned one would soon stop the build. [`build/pins`](../build/pins) names the oldest one it accepts.
 - **Debian's packages** are checked with Debian's keys. No package comes from anywhere else. The build stops if it is left with one for which Debian has something newer.
+- **The app knows its age.** The day of the last fetch is written into it, and the first screen goes by that.
 - **The system files repeat.** Building the same packages twice gives the same kernel, gateway and desktop, byte for byte.
 - **A new build does not end an open evening.** It is made beside the old app and swapped in at the end.
 - **What ciferOS adds** lies in a disk of its own, so it can be read in one go: see [`image/desktop/root`](../image/desktop/root).

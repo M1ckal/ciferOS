@@ -87,7 +87,7 @@ You do not have to trust CIFER with your content.
 
 ## Known weaknesses
 
-- **It ages.** Nothing updates itself. A browser that is two months old has known holes. Run `./build.sh update` every few weeks.
+- **It ages.** Nothing updates itself, and a browser that is two months old has known holes. After two weeks the first screen asks you to run `./build.sh update`. It goes by its own age. It does not look on the internet for something newer, because that question would tell somebody that you use ciferOS.
 - **An old Alpine could be passed off as new.** Alpine's package list is signed but has no expiry date. Someone who controls the download server could hold back a fix. They cannot take you backwards with the kernel: one that is older than yours, or than the one this repository names, is refused. Debian's list of security fixes expires after a week, and the build checks that.
 - **Apps in the desktop are not walled off from each other.** The browser has its own sandbox. The others share one user.
 - **Screenshots and screen sharing show the window.** Any program you allow to record the screen sees it, your twelve words included while they are open. View → Hide from Screenshots and Screen Sharing asks macOS to leave the window out, and ciferOS remembers that. Tried by hand on macOS 27.2, another program then got an empty picture, in each of three ways. That is up to macOS, not to ciferOS. If you work on this Mac from elsewhere, you will not see the window either.

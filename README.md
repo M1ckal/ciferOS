@@ -35,6 +35,14 @@ cd ciferOS
 
 The first build takes a few minutes, because it fetches Linux from Alpine and Debian (directly, not through Tor) and checks their signatures. After that it takes seconds. It asks for no password, installs nothing, and writes only inside this folder.
 
+### Keep it fresh
+
+```sh
+./build.sh update
+```
+
+This fetches the newest Linux, browser and Tor, and builds the app again. The browser alone gets security fixes about every two weeks, so that is a good rhythm. After two weeks the first screen reminds you. It goes by its own age and asks nobody. For changes to ciferOS itself, run `git pull` first.
+
 ## An evening with ciferOS
 
 <table>
@@ -119,7 +127,7 @@ Inside the desktop ⌘ works as on a Mac: ⌘C, ⌘V, ⌘S, ⌘T, ⌘W. ⌘` goe
 | Tor bridges | Yes | No |
 | Browser | Firefox from Debian, hardened | Tor Browser |
 | Also has | | OpenPGP, OnionShare, Electrum, Feather, SimpleX |
-| Updates | You build again | Signed, from inside |
+| Updates | You build again, and it reminds you | Signed, from inside |
 
 Take Ombra if you need Tor Browser, a wallet, a messenger or a desktop that stays.
 
@@ -130,7 +138,7 @@ Take Ombra if you need Tor Browser, a wallet, a messenger or a desktop that stay
 - **It does not protect you from your own Mac.** Whoever controls the Mac sees what you see. So does any program that may record the screen, unless you turn on View → Hide from Screenshots and Screen Sharing. macOS also remembers that the app was opened, and may put a machine's memory in its encrypted swap file.
 - **It does not make you anonymous where you sign in.** That includes CIFER Vault, which knows your account.
 - **It does not carry files between the Mac and the desktop.** Text can be pasted across, files cannot. Fetch them with the browser inside, and seal what you want to keep.
-- **It does not update itself.** Run `./build.sh update` every few weeks. That is how the browser and Tor get their security fixes.
+- **It does not update itself.** It reminds you after two weeks. Then it is up to you to run `./build.sh update`, which brings the security fixes for Linux, the browser and Tor.
 
 **Not tried yet:** a whole evening on the real Tor network with the real CIFER Vault, bridges other than obfs4, a Mac that really goes to sleep, and a Developer ID signature. The [threat model](docs/THREAT_MODEL.md) goes through all of it.
 

@@ -34,6 +34,13 @@ final class WireTests: XCTestCase {
         XCTAssertTrue(Bridges.read("  \n\n").lines.isEmpty)
     }
 
+    func testTellsWhenItIsTimeToUpdate() throws {
+        let now = try Date("2026-12-24T09:00:00Z", strategy: .iso8601)
+        for (day, said) in ["2026-12-24": nil, "2026-12-11": nil, "2026-12-10": "2 weeks", "2026-11-18": "5 weeks", "2026-10-23": "8 weeks", "2026-10-22": "2 months", "2025-12-24": "12 months",
+                            "2027-03-01": nil, "": nil, "yesterday": nil, "2026-13-40": nil] as [String: String?] { XCTAssertEqual(Upkeep.due(since: day, now: now), said, day) }
+        XCTAssertNil(Upkeep.due(since: nil, now: now))
+    }
+
     func testClosedWireThrows() throws {
         let (a, b) = pair()
         a.close()
