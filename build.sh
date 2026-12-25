@@ -3,13 +3,14 @@
 #
 #   ./build.sh            the app, in build/out (a few minutes the first time, seconds after that)
 #   ./build.sh run        the same, then opens it
-#   ./build.sh update     the newest Linux, Tor and browser, then the app. Every two weeks, after a git pull
+#   ./build.sh update     the newest ciferOS, Linux, Tor and browser, then the app. Every two weeks
+#   ./build.sh packages   the same, but ciferOS itself stays as it is in this folder
 #   ./build.sh test       the app with test hooks, a private Tor network, and the checks in tests/run.sh
 #   ./build.sh dev        the app with test hooks, in build/work/dev
 #
 # It needs a Mac with Apple silicon, macOS 26 and Apple's developer tools. It asks for no password, installs
-# nothing on the Mac, and only ever writes below build/ and app/.build*. The checks, and the app that is
-# built for them, also use the Mac's temporary folder.
+# nothing on the Mac, and only ever writes below build/ and app/.build*. Only update changes the rest of this
+# folder. The checks, and the app that is built for them, also use the Mac's temporary folder.
 set -eu
 cd "$(dirname "$0")"
 C=$PWD; K=$C/build/cache; W=$C/build/work; P=$W/parts; U=$W/userland; T=$W/ciferctl; WHAT=${1:-app}
@@ -17,12 +18,24 @@ say() { printf '\033[1;38;5;202m%s\033[0m %s\n' "◐" "$*"; }
 die() { echo "build: $*" >&2; exit 1; }
 [ "$(uname -m)" = arm64 ] || die "this needs a Mac with Apple silicon"
 xcode-select -p >/dev/null 2>&1 || die "Apple's developer tools are missing: xcode-select --install"
+
+if [ "$WHAT" = update ]; then
+    # First ciferOS itself, this script included. Then the new script goes on, because it knows what the new files need.
+    # A copy from today will do that with a script from next year, so the word "packages" has to stay.
+    say "ciferOS itself"
+    REST="To renew only Linux, Tor and the browser: ./build.sh packages"
+    [ -e .git ] || die "this folder was not made with git clone, so it cannot get a newer ciferOS. $REST"
+    WAS=$(git rev-parse HEAD)
+    git pull -q --ff-only || die "git could not bring the newest ciferOS. Its reason is above, and nothing was changed. $REST"
+    if [ "$(git rev-parse HEAD)" = "$WAS" ]; then echo "  nothing new"; else git --no-pager log -20 --format='  new: %s' "$WAS.."; fi
+    exec sh build.sh packages
+fi
 mkdir -p "$K" "$P" "$U" "$W/stamps" "$C/build/out"
 
-# A step runs when what it is made from has changed since the last time.
+# A step runs when what it is made from has changed since the last time, whatever language the Mac speaks.
 due() { # name, what it is made from...
     N=$1; shift
-    NOW=$(find "$@" -type f ! -name .DS_Store ! -name '*.pyc' \( -perm +111 -exec printf 'x %s\n' {} \; -o -true \) -exec shasum -a 256 {} \; | sort | shasum -a 256 | cut -c1-64)
+    NOW=$(find "$@" -type f ! -name .DS_Store ! -name '*.pyc' \( -perm +111 -exec printf 'x %s\n' {} \; -o -true \) -exec shasum -a 256 {} \; | LC_ALL=C sort | shasum -a 256 | cut -c1-64)
     [ "$(cat "$W/stamps/$N" 2>/dev/null)" != "$NOW" ]
 }
 did() { echo "$NOW" > "$W/stamps/$N"; }
@@ -36,9 +49,9 @@ machine() { # recipe, where results go, megabytes, more arguments...
 }
 
 say "Downloads"
-GOT=$(sh build/fetch.sh "$K" $( [ "$WHAT" != update ] || echo newest )) || exit 1
+GOT=$(sh build/fetch.sh "$K" $( [ "$WHAT" != packages ] || echo newest )) || exit 1
 ROOT=$(echo "$GOT" | head -1); LINUX=$(echo "$GOT" | tail -1)
-if [ "$WHAT" = update ]; then
+if [ "$WHAT" = packages ]; then
     # And every package again, whatever is newest.
     rm -rf "$K/apk"; rm -f "$W/stamps/gateway-root" "$W/stamps/desktop-base" "$W/stamps/testnet-root" "$P/day"; WHAT=app
 fi
@@ -64,7 +77,8 @@ if due desktop-base image/desktop/base.sh image/builder; then
     machine desktop/base.sh "$U" 10240
     mv -f "$U/desktop-base.squashfs" "$P/debian.squashfs"; did
 fi
-if due skin image/desktop/skin.sh image/desktop/root "$W/stamps/desktop-base"; then
+# It holds copies of a few of Debian's programs, so it is made again whenever Debian has something newer.
+if due skin image/desktop/skin.sh image/desktop/root "$W/stamps/desktop-base" "$U/desktop-packages.txt"; then
     say "Desktop: everything ciferOS adds"
     mkdir -p "$W/skin"; machine desktop/skin.sh "$W/skin" 4096 --disk "$P/debian.squashfs"
     # Moved, not overwritten: a desktop that is running keeps the disk it started with.
@@ -89,5 +103,5 @@ dev|test)
     say "ciferOS.app with test hooks"
     sh build/app.sh "$P" "$W/dev" dev
     [ "$WHAT" = dev ] || { say "ciferOS.app"; sh build/app.sh "$P" "$C/build/out"; sh tests/run.sh "$W"; };;
-*) die "unknown: $WHAT (app, run, update, dev or test)";;
+*) die "unknown: $WHAT (app, run, update, packages, dev or test)";;
 esac

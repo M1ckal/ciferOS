@@ -38,13 +38,14 @@ The first build takes a few minutes, because it fetches Linux from Alpine and De
 ### Keep it fresh
 
 ```sh
-git pull
 ./build.sh update
 ```
 
-The first line brings what is new in ciferOS itself. The second fetches the newest Linux, browser and Tor, and builds the app again in `build/out`. Then quit ciferOS and open the new one.
+It brings what is new in ciferOS itself, fetches the newest Linux, browser and Tor, and builds the app again in `build/out`. Like the first build, it goes out directly, not through Tor. Then quit ciferOS and open the new one.
 
 The browser alone gets security fixes about every two weeks, so that is a good rhythm. After two weeks the first screen reminds you. It goes by its own age and asks nobody.
+
+The command does the same as `git pull` and then `./build.sh packages`. Use those two if you want to read what is new before you build it.
 
 ## An evening with ciferOS
 

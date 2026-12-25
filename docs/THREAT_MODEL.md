@@ -91,7 +91,7 @@ Deleting the app and that folder removes what is ours.
 
 - **Apple,** for the chip, macOS, the hypervisor and the Secure Enclave.
 - **Debian, Alpine, Mozilla and the Tor Project,** for the programs. The build checks their signatures, and refuses a package that was changed.
-- **This code.** About 6,000 lines run on your Mac, and 2,000 lines of scripts and settings in the machines. You build it yourself, so you can read it first.
+- **This code.** About 6,000 lines run on your Mac, and 2,000 lines of scripts and settings in the machines. You build it yourself, so you can read it first. `./build.sh update` fetches the newest and builds it in one go. To read that first as well, [take the two steps one by one](../README.md#keep-it-fresh).
 
 You do not have to trust CIFER with your content.
 

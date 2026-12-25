@@ -161,6 +161,7 @@ Apple runs each machine in a process that may hold 256 open files, and the proce
 - **Alpine's base system** is pinned by hash. It holds Alpine's keys, and they vouch for the kernel and every package.
 - **The kernel** is the newest one that Alpine has signed. Alpine deletes old ones, so a pinned one would soon stop the build. [`build/pins`](../build/pins) names the oldest one it accepts.
 - **Debian's packages** are checked with Debian's keys. No package comes from anywhere else. The build stops if it is left with one for which Debian has something newer.
+- **An update starts with ciferOS itself.** `./build.sh update` pulls this repository, and the new script does the rest. If git cannot bring the newest, it stops there and says why.
 - **The app knows its age.** The day of the last fetch is written into it, and the first screen goes by that.
 - **The system files repeat.** Building the same packages twice gives the same kernel, gateway and desktop, byte for byte.
 - **A new build does not end an open evening.** It is made beside the old app and swapped in at the end.
@@ -177,6 +178,7 @@ CIFER Vault is played by a [stand-in](../tests/mock-vault.mjs) that answers the 
 | `units` | Age files, words, padding, the Vault's answers, and a whole conversation with it. Files that cross: their names, sizes and mark |
 | `plain` | The app you use takes no orders from the tests. The build that does answers the same questions the other way round. The machines are the same in both: they know a few test orders, and refuse them unless the tests started them |
 | `signed` | Twelve ways to pass off another kernel package as the right one. All are refused. Then which kernel the build takes: the newest, and never one that is older than yours |
+| `update` | Runs `./build.sh` with small stand-ins for GitHub, the compiler and the build machine. An update has to bring the newest ciferOS and renew every part that is made from something newer. If git refuses, nothing may change |
 | `age` | Seals here, opens with the official age tool, and the other way round |
 | `sdk` | Checks the stand-in against CIFER's own SDK, if you have it |
 | `gateway` | Tries to get out of the gateway as everybody but Tor, then ends Tor. Watches the cable |

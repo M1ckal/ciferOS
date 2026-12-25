@@ -34,4 +34,4 @@ CIFER Vault is a service of its own, with other people's files in it. Please don
 
 ## Versions
 
-Only the newest commit on `main` gets fixes. [Two commands](README.md#keep-it-fresh) bring you there.
+Only the newest commit on `main` gets fixes. [One command](README.md#keep-it-fresh) brings you there.
