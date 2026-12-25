@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Documents
+Exec=/usr/lib/cifer/office.py writer %F
+Icon=libreoffice-writer
+StartupWMClass=libreoffice-writer
+Categories=Office;
+MimeType=application/vnd.openxmlformats-officedocument.wordprocessingml.document;application/vnd.openxmlformats-officedocument.wordprocessingml.template;application/msword;application/vnd.ms-word.document.macroEnabled.12;application/vnd.oasis.opendocument.text;application/vnd.oasis.opendocument.text-template;application/rtf;text/rtf;

@@ -237,7 +237,7 @@ final class Keeper {
             await look(at: d)
             var card = Card(name: name.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty ?? current?.name ?? Self.plainName, parts: Part.allCases.filter(parts.contains))
             if parts.contains(.files), let k = keepable {
-                card.files = k.files + k.notes + (loose ? k.loose : 0)
+                card.files = k.files + k.notes + k.documents + (loose ? k.loose : 0)
                 card.bytes = k.bytes + (loose ? k.looseBytes : 0)
             }
             card.sites = parts.contains(.signins) ? keepable?.sites ?? 0 : 0

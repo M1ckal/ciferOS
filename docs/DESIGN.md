@@ -26,10 +26,10 @@ Two small Linux machines and one Mac app. Apple's own hypervisor runs the machin
 
 | | Gateway | Desktop |
 |---|---|---|
-| System | Alpine 3.25, Tor 0.4.9, lyrebird | Debian 13, 603 packages, labwc, GTK apps |
+| System | Alpine 3.25, Tor 0.4.9, lyrebird | Debian 13, 679 packages, labwc, GTK apps, Writer and Calc |
 | Memory | 256 MB | A quarter of the Mac's, between 3 and 8 GB |
 | Network | One card, on Apple's NAT | None |
-| Disks | None. The whole system is a file in memory | Two, read-only: Debian's own packages without the parts nobody needs, and 1.6 MB with everything ciferOS adds |
+| Disks | None. The whole system is a file in memory | Two, read-only: Debian's own packages without the parts nobody needs, and 1.7 MB with everything ciferOS adds |
 | What is written | Goes to memory | Goes to memory |
 | Talks to | Tor relays | The app |
 
@@ -52,6 +52,21 @@ An app in the desktop talks SOCKS to a local port. A small program there ([`wire
 | 9000, 9001, 9002 | Orders, and Tor's memory in and out | The Mac only |
 
 The desktop has two ports that the app calls. On 7001 it is told the time. On 7000, an [agent](../image/desktop/root/usr/lib/cifer/agent) opens windows, lists them, packs what you keep, and takes or hands over one file. The app treats every answer as something a stranger wrote.
+
+## The box around Writer and Calc
+
+LibreOffice is the largest program in the desktop after the browser, and its work is to read files that strangers made. So [`office.py`](../image/desktop/root/usr/lib/cifer/office.py) starts it in a box, with bubblewrap:
+
+- **Files.** It sees the Vault folder, Downloads and the system. A file that lies elsewhere gets a box of its own, which also sees its folder, or only that file. The rest of the home folder is not there, and nothing can be saved next to those folders, because it would be lost without a word.
+- **No way online.** The box has no network. That is not enough, because the wires to the Mac are not a network and the kernel lets every program use them. So a filter refuses every kind of socket but the local one, and io_uring, which opens sockets by another way.
+- **The screen.** An ordinary window here may take pictures of the others and type into them. The box gets a door of its own to the screen (`wp_security_context_v1`), and behind that door those powers do not exist.
+- **Nothing else.** No talk with other apps, no new boxes inside the box, no rights to gain.
+
+[`cifer.xcd`](../image/desktop/root/usr/lib/libreoffice/share/registry/cifer.xcd) locks LibreOffice's own settings: no macros, no links that fetch something, no extensions. Someone who changes the settings in the program cannot change these. LibreOffice can also refuse everything that is embedded in a document. That stays off, because with it a table that is opened and saved loses its charts.
+
+When you seal, [`unsaved.py`](../image/desktop/root/usr/lib/cifer/unsaved.py) asks Writer and Calc for a copy of everything that is not saved, also of a cell, a comment or the title of a chart that you are still typing in. It stays open as it was, and you can go on. For the moment this takes, the app holds your keys back and passes them on afterwards, because a letter that came in the middle would replace what is there. Half a formula is kept as text. In a table with several sheets a formula cannot be copied before you press Enter, because LibreOffice does not say which sheet it belongs to. Then the app tells you to finish it. The program that asks runs inside the box too. What comes out is treated like a stranger's file. A document with a password keeps it.
+
+If Writer or Calc does not answer, the app says so and seals nothing. If you seal again within ten minutes, it goes without those documents. If LibreOffice crashes, the copies it makes for itself every three minutes are sealed instead, until you have said what to do with them.
 
 ## Opening and leaving
 
@@ -111,11 +126,13 @@ age v1 file, for one key of the kind mlkem768x25519
 - **The size** is rounded up to one of eight steps per doubling, at least 256 KB. That adds 12.5 % at most.
 - **The file name** is random. Dates on the Mac are set to 1 January 2001.
 - **Sealing needs no secret.** The app only needs the public half of the key, so Touch ID is asked for opening, not for sealing.
+- **The Vault folder is not to be trusted.** Writer and Calc can write into it, so a program that broke into them can as well. Sealing opens folders that were shut, leaves out what has turned into a link or a pipe since it was listed, and opening a session never writes through a link. What has no place, or too long a name, gets a new name in the Vault folder.
+- **Nothing is sealed that could not be opened.** A session can hold 4 GB, or a little less than fits into the desktop's memory if that is smaller. If it is more, the app says so and seals nothing. A Mac with more memory gives its desktop more, so a large session from there may not open on a smaller Mac. Then the app says that too, and the session stays as it was.
 - **Opening is suspicious.** A session comes back into a new desktop, and only as files in the Vault folder and a short list of the browser's own files. Links, odd names, settings, certificates, site permissions and anything else are left out, so nothing can wait in there for the next start.
 
 Standard tools open it: `age -d | zstd -dc | tar x`. Zstd skips the card and the padding by itself.
 
-What is kept beyond the Vault folder: text in the editor that was never saved, as `Unsaved notes`, and files elsewhere in the home folder, unless you say no. They come back inside the Vault folder. Hidden files and half-finished downloads are not kept.
+What is kept beyond the Vault folder: text in the editor that was never saved, as `Unsaved notes`, documents that were not saved, as `Unsaved documents`, and files elsewhere in the home folder, unless you say no. They come back inside the Vault folder. Hidden files and half-finished downloads are not kept. A file whose path is longer than Linux can open stops the sealing, and the app names its folder.
 
 Of the browser, its history is never kept, and neither are the tabs, groups and windows you closed. A tab that is open keeps its own way back.
 
@@ -187,7 +204,8 @@ CIFER Vault is played by a [stand-in](../tests/mock-vault.mjs) that answers the 
 | `desktop` | Tries to get out of the desktop, watches an idle browser, plays two films, seals and opens |
 | `life` | Sleeping, a crash of its helper, many connections at once, the line cut |
 | `hostile` | A desktop that lies to the Mac: floods, forged answers, nested JSON, files that are not what they were said to be |
-| `app` | Seven evenings with the real app, and whether the screen says what is true |
+| `office` | Tries to get out of the box around Writer and Calc, and does the same without the box to see that the ways are real. Opens a macro and a link to a file next door, and does the same without our locks. Counts and seals what nobody saved, also when the program hangs, crashes or cheats. Swaps files for links while they are sealed and opened. Types in cells, comments and the title of a chart while they are sealed, and goes on after that |
+| `app` | Eight evenings with the real app, and whether the screen says what is true |
 | `nat` | The real network card instead of the cable. Only when you ask for it (`tests/run.sh build/work nat`), because it makes one connection to 1.1.1.1 |
 
 ## Where things are

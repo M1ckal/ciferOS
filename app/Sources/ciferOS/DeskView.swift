@@ -14,7 +14,8 @@ struct DeskView: View {
         VStack(spacing: 0) {
             TopBar().frame(height: Self.bar).zIndex(2)
             ZStack {
-                if let d = c.desktop { Screen(desktop: d, focus: c.phase == .on && !c.palette && !c.choosingWay && c.panel != .vault && c.keeper.sheet == nil && c.crossing.sheet == nil) }
+                if let d = c.desktop { Screen(desktop: d, focus: c.phase == .on && !c.palette && !c.choosingWay && c.panel != .vault && c.keeper.sheet == nil && c.crossing.sheet == nil,
+                                                  covered: c.phase == .leaving || c.choosingWay) }
                 if c.line == .cut { CutFrame().transition(.opacity).zIndex(1) }
                 VStack { Spacer(); Dock().offset(y: hideDock ? 110 : 0).padding(.bottom, 14) }
                     .animation(.cifer(0.45), value: hideDock).zIndex(2)
@@ -63,17 +64,43 @@ private struct NoteView: View {
 struct Screen: NSViewRepresentable {
     let desktop: Desktop
     var focus: Bool
+    var covered: Bool       // another screen lies on top. With a panel next to it people type on in here, but not then
 
     final class Holder: VZVirtualMachineView {
         var resized: ((CGSize, Double) -> Void)?, touched: (() -> Void)?
         var heard: String?      // for the tests, whose window is never in front
         override func acceptsFirstMouse(for e: NSEvent?) -> Bool { Dev.allowed || super.acceptsFirstMouse(for: e) }
         private var down: Set<UInt16> = []
-        override func keyDown(with e: NSEvent) { touched?(); heard = "down"; down.insert(e.keyCode); super.keyDown(with: e) }
-        override func keyUp(with e: NSEvent) { heard = (heard ?? "") + " up"; down.remove(e.keyCode); super.keyUp(with: e) }
+        override func keyDown(with e: NSEvent) { touched?(); heard = "down"; down.insert(e.keyCode); pass(e) }
+        override func keyUp(with e: NSEvent) { heard = (heard ?? "") + " up"; down.remove(e.keyCode); pass(e) }
         override func flagsChanged(with e: NSEvent) {
             if let bit = Self.bits[e.keyCode] { if e.modifierFlags.rawValue & bit != 0 { down.insert(e.keyCode) } else { down.remove(e.keyCode) } }
-            super.flagsChanged(with: e)
+            pass(e)
+        }
+        /// Keys that came while the desktop copies what is being typed. They go in afterwards, all of them and in order.
+        private var late: [NSEvent]?, turn = 0
+        var waiting: Bool { late != nil }
+        func hold(_ on: Bool) {
+            turn += 1
+            guard on else { return play(turn) }
+            guard late == nil else { return }
+            // The desktop would repeat a key that is down for as long as nobody says that it was let go.
+            for code in down where Self.bits[code] == nil { if let e = up(code) { super.keyUp(with: e) } }
+            late = []
+        }
+        /// One at a time. The desktop has room for about ten keys that nobody has read yet, and forgets them all when more come.
+        private func play(_ mine: Int) {
+            guard mine == turn else { return }
+            guard let e = late?.first else { late = nil; return }
+            late?.removeFirst()
+            give(e)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.01) { [weak self] in self?.play(mine) }
+        }
+        private func pass(_ e: NSEvent) {
+            if late == nil { give(e) } else if e.type == .flagsChanged || !e.isARepeat { late?.append(e) }
+        }
+        private func give(_ e: NSEvent) {
+            if e.type == .keyDown { super.keyDown(with: e) } else if e.type == .keyUp { super.keyUp(with: e) } else { super.flagsChanged(with: e) }
         }
         /// Shift, Control, Option and Command, left and right, and the mark each leaves in an event.
         private static let bits: [UInt16: UInt] = [59: 1, 56: 2, 60: 4, 55: 8, 54: 0x10, 58: 0x20, 61: 0x40, 62: 0x2000]
@@ -81,12 +108,12 @@ struct Screen: NSViewRepresentable {
         /// Whoever takes the keyboard also sees the keys being let go. The desktop would think Command is still held after
         /// Command K, and make a shortcut of the next letter.
         private func letGo() {
-            for code in down {
-                guard let e = NSEvent.keyEvent(with: Self.bits[code] == nil ? .keyUp : .flagsChanged, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
-                                               windowNumber: window?.windowNumber ?? 0, context: nil, characters: "", charactersIgnoringModifiers: "", isARepeat: false, keyCode: code) else { continue }
-                if e.type == .keyUp { super.keyUp(with: e) } else { super.flagsChanged(with: e) }
-            }
+            for code in down { if let e = up(code) { pass(e) } }
             down = []
+        }
+        private func up(_ code: UInt16) -> NSEvent? {
+            NSEvent.keyEvent(with: Self.bits[code] == nil ? .keyUp : .flagsChanged, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                             windowNumber: window?.windowNumber ?? 0, context: nil, characters: "", charactersIgnoringModifiers: "", isARepeat: false, keyCode: code)
         }
         override func resignFirstResponder() -> Bool { letGo(); return super.resignFirstResponder() }
         override func viewDidMoveToWindow() {
@@ -106,6 +133,8 @@ struct Screen: NSViewRepresentable {
         let v = Holder()
         v.virtualMachine = desktop.machine.vm
         v.touched = { [weak desktop] in desktop?.touched = Date() }
+        desktop.onHold = { [weak v] in v?.hold($0) }
+        desktop.keysWait = { [weak v] in v?.waiting ?? false }
         v.capturesSystemKeys = false
         v.automaticallyReconfiguresDisplay = true
         let co = context.coordinator
@@ -124,6 +153,8 @@ struct Screen: NSViewRepresentable {
         return v
     }
     func updateNSView(_ v: Holder, context: Context) {
+        // Otherwise Return would go into the document instead of pressing the button that everybody sees.
+        if covered { return DispatchQueue.main.async { if v.window?.firstResponder === v { v.window?.makeFirstResponder(nil) } } }
         guard focus else { return }
         DispatchQueue.main.async { if v.window?.firstResponder !== v { v.window?.makeFirstResponder(v) } }
     }
@@ -284,6 +315,8 @@ struct AppItem: Identifiable, Equatable {
         AppItem(id: "browser", name: "Browser", symbol: "globe"),
         AppItem(id: "files", name: "Files", symbol: "folder"),
         AppItem(id: "notes", name: "Notes", symbol: "text.alignleft"),
+        AppItem(id: "documents", name: "Documents", symbol: "doc.richtext"),
+        AppItem(id: "sheets", name: "Spreadsheets", symbol: "tablecells"),
         AppItem(id: "passwords", name: "Passwords", symbol: "key"),
         AppItem(id: "redact", name: "Redact", symbol: "rectangle.dashed"),
         AppItem(id: "cleaner", name: "Clean files", symbol: "sparkles"),
@@ -294,6 +327,8 @@ struct AppItem: Identifiable, Equatable {
         case "browser": "Every site gets its own route"
         case "files": "Everything is in memory"
         case "notes": "Write something down"
+        case "documents": "Word files. Never online"
+        case "sheets": "Excel files. Never online"
         case "passwords": "A KeePass safe for this desktop"
         case "redact": "Black out parts of a picture"
         case "cleaner": "Remove hidden data from files"

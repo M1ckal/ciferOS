@@ -204,6 +204,7 @@ enum Dev {
 
     @MainActor private static var typing: Task<Void, Never>?
     /// Key codes of a Mac keyboard, sent to the desktop's screen only: "0 c0 s12" is A, Command A, Shift Q, and "v51" is the panic key.
+    /// "d0" only presses A, and "u0" lets go of it.
     /// `whole` takes the way a real key takes: the window is asked first, or macOS's panel on it, then the menu bar, then the desktop.
     @MainActor private static func press(_ codes: String, whole: Bool = false) async {
         func find(_ v: NSView?) -> Screen.Holder? { v.flatMap { v in v as? Screen.Holder ?? v.subviews.lazy.compactMap(find).first } }
@@ -212,7 +213,7 @@ enum Dev {
         let letters: [UInt16: String] = [0: "a", 1: "s", 2: "d", 3: "f", 4: "h", 5: "g", 6: "z", 7: "x", 8: "c", 9: "v", 11: "b", 12: "q", 13: "w", 14: "e", 15: "r", 16: "y", 17: "t", 31: "o", 32: "u", 34: "i", 35: "p",
                                          36: "\r", 37: "l", 38: "j", 40: "k", 45: "n", 46: "m", 48: "\t", 49: " ", 51: "\u{7F}", 53: "\u{1B}", 125: "\u{F701}", 126: "\u{F700}"]
         for k in codes.split(separator: " ") {
-            let mod = held[k.first!], code = UInt16(mod == nil ? k : k.dropFirst()) ?? 0, flags = mod.map { NSEvent.ModifierFlags(rawValue: $0.1.rawValue | $0.2) } ?? []
+            let mod = held[k.first!], half = "du".contains(k.first!), code = UInt16(mod == nil && !half ? k : k.dropFirst()) ?? 0, flags = mod.map { NSEvent.ModifierFlags(rawValue: $0.1.rawValue | $0.2) } ?? []
             func event(_ t: NSEvent.EventType, _ c: UInt16, _ f: NSEvent.ModifierFlags) -> NSEvent {
                 NSEvent.keyEvent(with: t, location: .zero, modifierFlags: f, timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: (w.attachedSheet ?? w).windowNumber, context: nil, characters: letters[c] ?? "a", charactersIgnoringModifiers: letters[c] ?? "a", isARepeat: false, keyCode: c)!
             }
@@ -220,8 +221,8 @@ enum Dev {
             func give(_ e: NSEvent) { if whole { NSApp.sendEvent(e) } else if e.type == .keyDown { v.keyDown(with: e) } else if e.type == .keyUp { v.keyUp(with: e) } else { v.flagsChanged(with: e) } }
             if let mod { give(event(.flagsChanged, mod.0, flags)); try? await Task.sleep(for: .milliseconds(20)) }
             v.heard = nil
-            give(event(.keyDown, code, flags)); try? await Task.sleep(for: .milliseconds(25))
-            give(event(.keyUp, code, flags)); try? await Task.sleep(for: .milliseconds(25))
+            if k.first != "u" { give(event(.keyDown, code, flags)); try? await Task.sleep(for: .milliseconds(25)) }
+            if k.first != "d" { give(event(.keyUp, code, flags)); try? await Task.sleep(for: .milliseconds(25)) }
             if whole { print("typed \(k): \(v.heard ?? "not for the desktop")"); fflush(stdout) }
             if let mod { give(event(.flagsChanged, mod.0, [])); try? await Task.sleep(for: .milliseconds(20)) }
         }
@@ -280,7 +281,7 @@ enum DevVault {
         case "keep": k.parts = Set(rest.split(separator: ",").compactMap { Part(rawValue: String($0)) })
         case "place": withAnimation(.cifer()) { k.place = .init(rawValue: rest)! }
         case "loose": withAnimation(.cifer(0.25)) { k.loose = rest == "yes" }
-        case "keepable": Task { await k.look(at: c.desktop); print("keepable files \(k.keepable?.files ?? -1) notes \(k.keepable?.notes ?? -1) loose \(k.keepable?.loose ?? -1)"); fflush(stdout) }
+        case "keepable": Task { await k.look(at: c.desktop); print("keepable files \(k.keepable?.files ?? -1) notes \(k.keepable?.notes ?? -1) documents \(k.keepable?.documents ?? -1) loose \(k.keepable?.loose ?? -1)"); fflush(stdout) }
         case "name": k.name = rest
         case "seal": c.sealNow()
         case "sealleave": c.sealAndLeave()

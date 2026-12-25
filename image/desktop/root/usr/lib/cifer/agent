@@ -36,6 +36,8 @@ APPS = {
     'browser': FIREFOX,
     'files': ['nautilus', '--new-window', str(HOME)],
     'notes': ['gnome-text-editor', '--new-window'],
+    'documents': ['/usr/lib/cifer/office.py', 'writer'],
+    'sheets': ['/usr/lib/cifer/office.py', 'calc'],
     'passwords': ['secrets'],
     'terminal': ['foot'],
     'cleaner': ['metadata-cleaner'],
@@ -45,6 +47,7 @@ IDS = {  # the name a window gives itself, and the dock icon it belongs to
     'firefox-esr': 'browser', 'firefox': 'browser', 'org.gnome.Nautilus': 'files', 'org.gnome.TextEditor': 'notes',
     'org.gnome.World.Secrets': 'passwords', 'foot': 'terminal', 'fr.romainvigier.MetadataCleaner': 'cleaner',
     'com.belmoussaoui.Obfuscate': 'redact', 'org.gnome.Loupe': 'images', 'org.gnome.Papers': 'papers',
+    'libreoffice-writer': 'documents', 'libreoffice-calc': 'sheets', 'libreoffice-startcenter': 'documents', 'soffice': 'documents',
 }
 
 
@@ -252,12 +255,17 @@ class Agent:
     async def pack(self, m, write):
         write.write(b'{"ok":true}\n')
         self.packed, sent = None, 0
-        p = await asyncio.create_subprocess_exec('/usr/lib/cifer/keep.py', 'pack', *m['what'], stdout=subprocess.PIPE)
+        p = await asyncio.create_subprocess_exec('/usr/lib/cifer/keep.py', 'pack', *m['what'], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        said = asyncio.create_task(p.stderr.read())
         while chunk := await p.stdout.read(1 << 18):
             write.write(chunk)
             sent += len(chunk)
             await write.drain()
-        self.packed = {'whole': await p.wait() == 0, 'sent': sent}
+        end, said = await p.wait(), (await said).decode('utf-8', 'replace')
+        sys.stderr.write(said)
+        self.packed = {'whole': end == 0, 'sent': sent, 'silent': end == keep.SILENT, 'huge': end == keep.HUGE}
+        if end == keep.LONG:
+            self.packed['long'] = said.strip()[-300:]
 
     async def do_packed(self, m):  # a stream that just stops looks finished, so the Mac asks
         return self.packed
@@ -266,11 +274,15 @@ class Agent:
         await self.quit_browser()
         p = await asyncio.create_subprocess_exec('/usr/lib/cifer/keep.py', 'unpack', stdin=subprocess.PIPE, stdout=subprocess.PIPE)
         while chunk := await read.read(1 << 18):
-            p.stdin.write(chunk)
-            await p.stdin.drain()
+            try:
+                p.stdin.write(chunk)
+                await p.stdin.drain()
+            except ConnectionError:     # it gave up. The rest still has to be read, or the Mac never hears why
+                pass
         p.stdin.close()
-        out = await p.stdout.read()
-        write.write((out if await p.wait() == 0 else b'{"error":"the sealed session did not open"}') + b'\n')
+        out, end = await p.stdout.read(), await p.wait()
+        write.write({0: out, keep.HUGE: b'{"error":"This session needs more room than a desktop on this Mac has. Open it on a Mac with more memory."}',
+                     keep.FULL: b'{"error":"There is not enough room left in this desktop. Open the session in a new one."}'}.get(end, b'{"error":"The sealed session did not open."}') + b'\n')
 
     async def take(self, m, read, write):
         """One file from the Mac. It appears in the Vault folder when it is whole, and takes the place of no other."""

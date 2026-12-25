@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Spreadsheets
+Exec=/usr/lib/cifer/office.py calc %F
+Icon=libreoffice-calc
+StartupWMClass=libreoffice-calc
+Categories=Office;
+MimeType=application/vnd.openxmlformats-officedocument.spreadsheetml.sheet;application/vnd.openxmlformats-officedocument.spreadsheetml.template;application/vnd.ms-excel;application/vnd.ms-excel.sheet.macroEnabled.12;application/vnd.ms-excel.sheet.binary.macroEnabled.12;application/vnd.oasis.opendocument.spreadsheet;application/vnd.oasis.opendocument.spreadsheet-template;text/csv;

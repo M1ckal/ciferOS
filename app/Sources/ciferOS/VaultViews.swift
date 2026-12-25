@@ -10,8 +10,9 @@ extension Part {
         switch self {
         case .files:
             guard let k else { return "The Vault folder" }
-            let files = "\(k.files) \(k.files == 1 ? "file" : "files")", notes = "\(k.notes) unsaved \(k.notes == 1 ? "note" : "notes")"
-            if k.notes > 0 { return k.files > 0 ? files + ", " + notes : notes }
+            let files = "\(k.files) \(k.files == 1 ? "file" : "files")", unsaved = k.notes + k.documents, one = unsaved == 1
+            let kind = k.documents == 0 ? (one ? "note" : "notes") : k.notes == 0 ? (one ? "document" : "documents") : "texts"
+            if unsaved > 0 { return (k.files > 0 ? files + ", " : "") + "\(unsaved) unsaved \(kind)" }
             return k.files > 0 ? files + ", " + Amount.bytes(k.bytes) : "The Vault folder is empty"
         case .signins: guard let k else { return "Sites and passwords" }; return k.sites == 0 ? "No site knows you" : "\(k.sites) \(k.sites == 1 ? "site knows" : "sites know") you"
         case .bookmarks: return "Without your history"
@@ -538,7 +539,7 @@ struct ForeignCard: View {
 
 struct LeaveView: View {
     @Environment(Computer.self) private var c
-    private var empty: Bool { guard let k = c.keeper.keepable else { return false }; return k.files + k.notes + k.loose == 0 && k.sites == 0 && c.keeper.current == nil && !c.windows.contains { $0.app == "notes" } }
+    private var empty: Bool { guard let k = c.keeper.keepable else { return false }; return k.files + k.notes + k.documents + k.loose == 0 && k.sites == 0 && c.keeper.current == nil && !c.windows.contains { ["notes", "documents", "sheets"].contains($0.app) } }
     var body: some View {
         let k = c.keeper
         ZStack {

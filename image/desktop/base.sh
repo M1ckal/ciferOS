@@ -39,8 +39,9 @@ in_deb apt-get -q=2 -y --no-install-recommends install \
     labwc swaybg wlr-randr wl-clipboard grim xkb-data \
     firefox-esr webext-ublock-origin-firefox libavcodec61 pulseaudio \
     nautilus gnome-text-editor loupe papers secrets obfuscate metadata-cleaner foot \
+    libreoffice-writer libreoffice-calc libreoffice-gtk3 python3-uno bubblewrap \
     adwaita-icon-theme gsettings-desktop-schemas dconf-gsettings-backend gvfs librsvg2-common webp-pixbuf-loader \
-    fonts-noto-core fonts-noto-color-emoji fonts-droid-fallback \
+    fonts-noto-core fonts-noto-color-emoji fonts-droid-fallback fonts-liberation fonts-crosextra-carlito fonts-crosextra-caladea \
     python3 socat curl torsocks openssh-client bash-completion less nano procps iproute2 zstd \
     > /tmp/apt.log 2>&1 || { tail -30 /tmp/apt.log; exit 1; }
 in_deb dpkg-query -W -f '${Package} ${Version}\n' > /out/desktop-packages.txt

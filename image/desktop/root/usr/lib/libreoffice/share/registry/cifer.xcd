@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- What ciferOS changes in Writer and Calc. "finalized" means that neither a person nor a document can change it back. -->
+<oor:data xmlns:xs="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:oor="http://openoffice.org/2001/registry">
+<dependency file="main"/>
+<dependency file="writer"/>
+<dependency file="calc"/>
+<oor:component-data oor:package="org.openoffice.Office" oor:name="Common">
+  <node oor:name="Security"><node oor:name="Scripting">
+    <!-- No macro runs, whoever signed it: only those from a trusted folder would, and there is none. -->
+    <prop oor:name="MacroSecurityLevel" oor:finalized="true"><value>3</value></prop>
+    <prop oor:name="SecureURL" oor:finalized="true"><value/></prop>
+    <!-- Not DisableActiveContent: with it, a table that is opened and saved loses its charts without a word. The box does that work.
+         No document fetches a picture, a template or another file's text. The box has no network either. -->
+    <prop oor:name="BlockUntrustedRefererLinks" oor:finalized="true"><value>true</value></prop>
+  </node></node>
+  <node oor:name="Misc">
+    <prop oor:name="ShowTipOfTheDay"><value>false</value></prop>
+    <prop oor:name="ShowDonation"><value>false</value></prop>
+    <prop oor:name="FirstRun"><value>false</value></prop>
+    <!-- Icons that can be seen on a dark window. The page stays white, as it will be on paper. -->
+    <prop oor:name="SymbolStyle"><value>colibre_dark</value></prop>
+    <!-- Only one program opens a file at a time, and a lock would be sealed along with it. -->
+    <prop oor:name="UseLocking"><value>false</value></prop>
+    <prop oor:name="UseDocumentSystemFileLocking"><value>false</value></prop>
+    <prop oor:name="UseDocumentOOoLockFile"><value>false</value></prop>
+  </node>
+</oor:component-data>
+<oor:component-data oor:package="org.openoffice.Office" oor:name="Writer">
+  <node oor:name="Content"><node oor:name="Update"><prop oor:name="Link" oor:finalized="true"><value>0</value></prop></node></node>
+</oor:component-data>
+<oor:component-data oor:package="org.openoffice.Office" oor:name="Calc">
+  <node oor:name="Content"><node oor:name="Update"><prop oor:name="Link" oor:finalized="true"><value>1</value></prop></node></node>
+</oor:component-data>
+<oor:component-data oor:package="org.openoffice.Office" oor:name="Recovery">
+  <!-- Every three minutes it writes down what a crash would cost. Like everything here, that goes to memory.
+       Locked, because without it a crash would cost work and nobody would hear of it. -->
+  <node oor:name="AutoSave">
+    <prop oor:name="Enabled" oor:finalized="true"><value>true</value></prop>
+    <prop oor:name="TimeIntervall" oor:finalized="true"><value>3</value></prop>
+  </node>
+</oor:component-data>
+<oor:component-data oor:package="org.openoffice.Office" oor:name="ExtensionManager">
+  <node oor:name="ExtensionSecurity"><prop oor:name="DisableExtensionInstallation" oor:finalized="true"><value>true</value></prop></node>
+</oor:component-data>
+<oor:component-data oor:package="org.openoffice" oor:name="Setup">
+  <!-- No welcome, neither the first time nor after a crash. -->
+  <node oor:name="Product">
+    <prop oor:name="ooSetupLastVersion"><value>1</value></prop>
+    <prop oor:name="WhatsNewDialog"><value>false</value></prop>
+    <prop oor:name="WhatsNew"><value>false</value></prop>
+  </node>
+  <node oor:name="Office">
+  <!-- Where unsaved.py asks. It is written here because after a crash LibreOffice starts itself again, without what it was told. -->
+  <prop oor:name="ooSetupConnectionURL"><value>pipe,name=cifer;urp</value></prop>
+  <!-- What others can open, and what is saved without a question. -->
+  <node oor:name="Factories">
+    <node oor:name="com.sun.star.text.TextDocument"><prop oor:name="ooSetupFactoryDefaultFilter"><value>MS Word 2007 XML</value></prop></node>
+    <node oor:name="com.sun.star.sheet.SpreadsheetDocument"><prop oor:name="ooSetupFactoryDefaultFilter"><value>Calc MS Excel 2007 XML</value></prop></node>
+  </node></node>
+</oor:component-data>
+</oor:data>

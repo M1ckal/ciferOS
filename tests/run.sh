@@ -15,7 +15,7 @@ sdk() { [ -f "${CIFER_SDK:-}/client.mjs" ] || { echo " : Test skipped - set CIFE
 case " $ONLY " in *" nat "*) run nat "$T" attack-nat "$P";; esac
 run units units; run sdk sdk; run plain sh tests/plain.sh "$C/build/out/ciferOS.app" "$W/dev/ciferOS.app"; run signed python3 tests/signed.py "$C/build/cache"; run update python3 tests/update.py; run age sh tests/interop.sh "$W"; run gateway "$T" attack-gateway "$P"; run bridge "$T" attack-bridge "$P"; run memory "$T" attack-memory "$P"
 wait
-run desktop "$T" attack-desktop "$P" tests/guest "${IDLE:-30}"; run life "$T" attack-life "$P" tests/guest; run hostile "$T" attack-hostile "$P" tests/guest
+run desktop "$T" attack-desktop "$P" tests/guest "${IDLE:-30}"; run life "$T" attack-life "$P" tests/guest; run hostile "$T" attack-hostile "$P" tests/guest; run office "$T" attack-office "$P" tests/guest
 wait
 run app python3 tests/app.py "$W"
 wait

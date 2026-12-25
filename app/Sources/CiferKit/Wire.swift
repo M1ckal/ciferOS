@@ -1,7 +1,13 @@
 import Foundation
 import Virtualization
 
-public enum WireError: Error { case closed, tooLong, system(Int32) }
+public enum WireError: LocalizedError {
+    case closed, tooLong, system(Int32)
+    public var errorDescription: String? {
+        if case .system(EAGAIN) = self { return "It took too long, so ciferOS gave up." }
+        return "The connection to the machine broke off."
+    }
+}
 
 /// One end of a byte stream: a socket into a machine, or any other connected descriptor.
 /// It owns a private copy of the descriptor and closes it exactly once.

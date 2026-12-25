@@ -25,7 +25,7 @@ It is inspired by [Ombra](https://github.com/ombra-os/ombra) and shares no code 
 |---|---|
 | Mac | Apple silicon, macOS 26 or later. Tested on one Mac, an M6 with macOS 27.2 |
 | Tools | Apple's developer tools. Built and tested with Xcode 27.3 |
-| Disk | About 2 GB to build. The app itself is 401 MB |
+| Disk | About 2.5 GB to build. The app itself is 524 MB |
 
 ```sh
 git clone https://github.com/M1ckal/ciferOS.git
@@ -52,14 +52,14 @@ The command does the same as `git pull` and then `./build.sh packages`. Use thos
 <table>
   <tr>
     <td width="50%"><img src="docs/images/launch.jpg" alt="Choosing a way out"><br><sub><b>Choose your way out.</b> Tor, Tor through a bridge, or stay offline. Nothing touches the network before you click.</sub></td>
-    <td width="50%"><img src="docs/images/notes.jpg" alt="Writing a note"><br><sub><b>A desktop that has never met you.</b> It is there in about two seconds. Browser, files, notes and passwords, a tool that blacks out parts of a picture, and one that strips hidden data from files.</sub></td>
+    <td width="50%"><img src="docs/images/notes.jpg" alt="Writing a note"><br><sub><b>A desktop that has never met you.</b> It is there in about two seconds. Browser, files, notes, passwords, Writer and Calc for Word and Excel files, a tool that blacks out parts of a picture, and one that strips hidden data from files.</sub></td>
   </tr>
   <tr>
     <td width="50%"><img src="docs/images/proof.jpg" alt="The Proof panel"><br><sub><b>See for yourself.</b> Proof counts what the desktop has, draws your route, and tries to break out from the inside.</sub></td>
     <td width="50%"><img src="docs/images/palette.jpg" alt="The command palette"><br><sub><b>Press ⌘K for anything.</b> A new identity, one paste from the Mac, or the line cut in an instant.</sub></td>
   </tr>
   <tr>
-    <td width="50%"><img src="docs/images/leave.jpg" alt="Choosing what to keep"><br><sub><b>Keep anything?</b> Files, sign-ins, bookmarks, open tabs. Notes you never saved are kept with your files, and it tells you about files you left elsewhere.</sub></td>
+    <td width="50%"><img src="docs/images/leave.jpg" alt="Choosing what to keep"><br><sub><b>Keep anything?</b> Files, sign-ins, bookmarks, open tabs. Notes and documents you never saved are kept with your files, and it tells you about files you left elsewhere.</sub></td>
     <td width="50%"><img src="docs/images/sessions.jpg" alt="Sealed sessions on the first screen"><br><sub><b>Come back.</b> Open a sealed session in a new desktop and carry on, sign-ins and open tabs included.</sub></td>
   </tr>
 </table>
@@ -85,6 +85,14 @@ Tor runs in a second, smaller machine with its own firewall. If Tor stops, that 
 - **Out:** press ⌘K, type `save` and choose **Save a file to your Mac**. The button is also in the Vault panel. ciferOS warns you first, then macOS asks where to put it.
 
 One file at a time, and only when you do it. The desktop cannot ask for a file or send one, and there is still no shared folder.
+
+## Word and Excel files
+
+Double-click a Word or Excel file and it opens in Writer or Calc, both from LibreOffice. In the dock they are called Documents and Spreadsheets. What you save stays a Word or Excel file.
+
+A document from a stranger can be a trap, so these two run in a box. They see the Vault folder, Downloads and the folder of the file you open, and nothing else of yours. Save your work in the Vault folder or in Downloads. They have no way online, not even through Tor. Macros do not run, and a document cannot fetch anything from outside. For the same reason a link in a document does not open. Right-click it, choose *Copy Hyperlink Location* and paste it into the browser. In Calc, double-click the cell first. If the word is underlined in red, choose *Ignore All* first.
+
+If you seal without saving first, your documents are sealed with your files, in a folder called `Unsaved documents`.
 
 ## CIFER Vault
 
@@ -132,13 +140,13 @@ Inside the desktop ⌘ works as on a Mac: ⌘C, ⌘V, ⌘S, ⌘T, ⌘W. ⌘` goe
 
 | | ciferOS | Ombra |
 |---|---|---|
-| Comes as | One Mac app, 401 MB, built on your Mac | Two ready-made machines for VMware Fusion or UTM, about 7.7 GB to download and 45 GB free |
+| Comes as | One Mac app, 524 MB, built on your Mac | Two ready-made machines for VMware Fusion or UTM, about 7.7 GB to download and 45 GB free |
 | The desktop's way out | No network card, only wires to Tor | One network card, on a private link to the gateway |
 | When you leave | Everything is gone except what you sealed or saved to the Mac | Your choice at every start: gone, or kept |
 | Things are kept | In CIFER Vault, or as locked files on the Mac | On the desktop's encrypted disk |
 | Tor bridges | Yes | No |
 | Browser | Firefox from Debian, hardened | Tor Browser |
-| Also has | | OpenPGP, OnionShare, Electrum, Feather, SimpleX |
+| Also has | Writer and Calc, for Word and Excel files | OpenPGP, OnionShare, Electrum, Feather, SimpleX |
 | Updates | You build again, and it reminds you | Signed, from inside |
 
 Take Ombra if you need Tor Browser, a wallet, a messenger or a desktop that stays.
@@ -150,6 +158,7 @@ Take Ombra if you need Tor Browser, a wallet, a messenger or a desktop that stay
 - **It does not protect you from your own Mac.** Whoever controls the Mac sees what you see. So does any program that may record the screen, unless you turn on View → Hide from Screenshots and Screen Sharing. macOS also remembers that the app was opened, and may put a machine's memory in its encrypted swap file.
 - **It does not make you anonymous where you sign in.** That includes CIFER Vault, which knows your account.
 - **It does not protect a file you save to your Mac.** There it can go online without Tor, and a bad one can harm your Mac. It stays there, unlocked, until you delete it. If you only want to keep a file, seal it.
+- **It is not Microsoft Office.** Writer and Calc open Word and Excel files, but a complicated layout can shift, and a file that needs its macros will not do its work. PowerPoint files do not open.
 - **It does not update itself.** It reminds you after two weeks. Then it is up to you to [update it](#keep-it-fresh), which brings the security fixes for ciferOS, Linux, the browser and Tor.
 
 **Not tried yet:** a whole evening on the real Tor network with the real CIFER Vault, bridges other than obfs4, a Mac that really goes to sleep, and a Developer ID signature. The [threat model](docs/THREAT_MODEL.md) goes through all of it.
@@ -160,7 +169,7 @@ Take Ombra if you need Tor Browser, a wallet, a messenger or a desktop that stay
 ./build.sh test
 ```
 
-This builds a private Tor network, plays the intruder on both machines, and spends seven evenings with the app. It takes a few minutes and opens the app's window now and then. After the first time it needs no internet. It also needs [Node](https://nodejs.org) (tested with 24). What it tries is written down in [`tests`](tests) and [`app/Sources/ciferctl`](app/Sources/ciferctl).
+This builds a private Tor network, plays the intruder on both machines, and spends eight evenings with the app. It takes a few minutes and opens the app's window now and then. After the first time it needs no internet. It also needs [Node](https://nodejs.org) (tested with 24). What it tries is written down in [`tests`](tests) and [`app/Sources/ciferctl`](app/Sources/ciferctl).
 
 ## Taking part
 
@@ -168,7 +177,7 @@ Bug reports, ideas and changes are welcome: [how to contribute](CONTRIBUTING.md)
 
 ## Credits
 
-The idea of two machines with one way out comes from [Ombra](https://github.com/ombra-os/ombra) by Xen (GPL-3.0). ciferOS stands on [Tor](https://www.torproject.org), [lyrebird](https://gitlab.torproject.org/tpo/anti-censorship/pluggable-transports/lyrebird), [Debian](https://www.debian.org), [Alpine](https://alpinelinux.org), [Firefox](https://www.mozilla.org/firefox/), [uBlock Origin](https://github.com/gorhill/uBlock), [labwc](https://labwc.github.io), the [GNOME](https://www.gnome.org) apps, and the [age](https://age-encryption.org) file format. The typeface is [Geist](https://vercel.com/font), the words are those of [BIP 39](https://github.com/bitcoin/bips/blob/master/bip-0039.mediawiki), and the map is drawn from [Natural Earth](https://www.naturalearthdata.com).
+The idea of two machines with one way out comes from [Ombra](https://github.com/ombra-os/ombra) by Xen (GPL-3.0). ciferOS stands on [Tor](https://www.torproject.org), [lyrebird](https://gitlab.torproject.org/tpo/anti-censorship/pluggable-transports/lyrebird), [Debian](https://www.debian.org), [Alpine](https://alpinelinux.org), [Firefox](https://www.mozilla.org/firefox/), [uBlock Origin](https://github.com/gorhill/uBlock), [labwc](https://labwc.github.io), the [GNOME](https://www.gnome.org) apps, [LibreOffice](https://www.libreoffice.org), [bubblewrap](https://github.com/containers/bubblewrap), and the [age](https://age-encryption.org) file format. The typeface is [Geist](https://vercel.com/font), the words are those of [BIP 39](https://github.com/bitcoin/bips/blob/master/bip-0039.mediawiki), and the map is drawn from [Natural Earth](https://www.naturalearthdata.com).
 
 ## Licence
 

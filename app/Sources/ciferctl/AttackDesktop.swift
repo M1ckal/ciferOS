@@ -68,7 +68,7 @@ extension Attack {
         check("sites see UTC, English and no real hardware", (p["zone"] as? String == "UTC" || p["zone"] as? String == "Atlantic/Reykjavik") && p["offset"] as? Int == 0 && (p["languages"] as? [String])?.first == "en-US" && p["webgl"] as? Bool == false,
               "zone \(p["zone"] ?? "?"), cores \(p["cores"] ?? "?"), screen \((p["screen"] as? [Int] ?? []).map(String.init).joined(separator: "x")), \(p["agent"] ?? "?")")
         let fonts = p["fonts"] as? [String] ?? []
-        check("sites cannot tell ciferOS by its typeface", fonts.contains("Noto Sans") && !fonts.contains("Geist"), "they find \(fonts.joined(separator: ", "))")
+        check("sites cannot tell ciferOS by its typeface", fonts.contains("Noto Sans") && Set(fonts).isDisjoint(with: ["Geist", "Carlito", "Caladea", "Liberation Sans", "Liberation Serif", "Liberation Mono", "OpenSymbol"]), "they find \(fonts.joined(separator: ", "))")
         check("no WebRTC, no WebGPU, no canvas reading", p["webrtc"] as? String == "undefined" && p["gpu"] as? String == "undefined" && p["canvasHonest"] as? Bool == false, "webrtc \(p["webrtc"] ?? "?"), webgpu \(p["gpu"] ?? "?"), canvas \(p["canvasHonest"] as? Bool == false ? "scrambled" : "readable")")
         let film = try Data(contentsOf: guest.appendingPathComponent("film.mp4")).base64EncodedString(), films = await browser(a, "films \(film)") as? [String: Any] ?? [:]
         let said = films["said"] as? [String] ?? [], frames = films["frames"] as? [Int] ?? [], card = films["card"] as? [String] ?? [], moves = films["moves"] as? Bool ?? false

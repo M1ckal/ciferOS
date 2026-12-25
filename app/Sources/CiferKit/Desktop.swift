@@ -12,6 +12,8 @@ public struct Keepable: Equatable {
     public var files = 0, bytes = 0, sites = 0
     /// Text that was typed and never saved. It is kept with the files.
     public var notes = 0
+    /// The same in Writer and Calc: new documents, and changes since the last time they were saved.
+    public var documents = 0
     /// Files outside the Vault folder, such as downloads.
     public var loose = 0, looseBytes = 0
     public init() {}
@@ -48,6 +50,10 @@ public final class Desktop {
 
     /// When somebody last typed or clicked in here.
     public var touched = Date.distantPast
+    /// Says when the keys have to wait, and when they may go on.
+    public var onHold: ((Bool) -> Void)?
+    /// Whether some of them still wait to go in.
+    public var keysWait: (() -> Bool)?
 
     private var wanted: (CGSize, Double)?, fitted: (CGSize, Double)?, fitting = false
     private var agent: Wire?
@@ -196,8 +202,14 @@ public final class Desktop {
 
     public func open(_ app: String, url: String? = nil) async throws { try await ask("open", url.map { ["app": app, "url": $0] } ?? ["app": app]) }
     public func window(_ id: Int, _ act: String) async throws { try await ask("window", ["key": id, "act": act]) }
-    public func paste(_ text: String) async throws { try await ask("paste", ["text": text]) }
-    public func copy() async throws -> String { try await ask("copy")["text"] as? String ?? "" }
+    public func paste(_ text: String) async throws { await afterKeys(); try await ask("paste", ["text": text]) }
+    public func copy() async throws -> String { await afterKeys(); return try await ask("copy")["text"] as? String ?? "" }
+    /// A Command C may be among the keys that wait. What it copies is what the person means.
+    private func afterKeys() async {
+        guard keysWait?() == true else { return }
+        while keysWait?() == true { try? await Task.sleep(for: .milliseconds(20)) }
+        try? await Task.sleep(for: .milliseconds(100))
+    }
     public func newBrowser(open: Bool) async throws { try await ask("identity", ["open": open]) }
     public func display(_ size: CGSize, scale: Double) async throws {
         try await ask("display", ["width": Int(size.width), "height": Int(size.height), "scale": scale])
@@ -227,6 +239,7 @@ public final class Desktop {
         k.bytes = count(r["bytes"])
         k.sites = count(r["sites"])
         k.notes = count(r["notes"])
+        k.documents = count(r["documents"])
         k.loose = count(r["loose"])
         k.looseBytes = count(r["looseBytes"])
         return k
@@ -239,6 +252,12 @@ public final class Desktop {
         let w = try await machine.connect(Port.agent)
         w.setTimeout(60)
         let order = try JSONSerialization.data(withJSONObject: ["do": "pack", "what": parts.map(\.rawValue).sorted() + (loose ? ["loose"] : [])]) + Data([10])
+        // To copy what nobody saved, all that is typed in a cell has to be marked for a moment, and the next key would replace
+        // it. So the keys wait for the first bytes, which come right after that. Not for long, if a program hangs.
+        onHold?(true)
+        let patience = Task { try await Task.sleep(for: .seconds(5)); onHold?(false) }
+        defer { patience.cancel(); onHold?(false) }
+        let free = { @Sendable in _ = Task { @MainActor in patience.cancel(); self.onHold?(false) } }
         let got = try await Task.detached { () -> Int in
             defer { w.close() }
             try w.write(order)
@@ -247,6 +266,7 @@ public final class Desktop {
             while true {
                 let d = try w.readSome(1 << 20)
                 if d.isEmpty { return n }
+                if n == 0 { free() }
                 n += d.count
                 if n > most { throw DesktopError.refused("This session is bigger than the space there is for it.") }
                 try sink(d)
@@ -254,6 +274,9 @@ public final class Desktop {
         }.value
         // Half a session must never be sealed as if it were a whole one.
         let end = try await ask("packed")
+        if end["silent"] as? Bool == true { throw DesktopError.refused("Something in Documents or Spreadsheets is not saved and cannot be copied. If you are in the middle of a formula, finish it first. Or save it there, or seal again to go without it.") }
+        if let folder = end["long"] as? String { throw DesktopError.refused("The path of a file in “\(Clean.text(folder, max: 120))” is too long to be sealed. Move or rename a folder in there, then seal again.") }
+        if end["huge"] as? Bool == true { throw DesktopError.refused("This is too much to open again in a new desktop. Delete something big first" + (loose ? ", or leave out the files outside the Vault folder." : ".")) }
         guard end["whole"] as? Bool == true, end["sent"] as? Int == got, got > 0 else { throw DesktopError.refused("The desktop did not hand over the whole session.") }
     }
 

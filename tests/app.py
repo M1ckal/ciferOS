@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Whole evenings with the real app: what it does, and whether the screen says the same.
 
-   tests/app.py <build/work> [offline] [files] [vault] [movers] [blocked] [liar] [update]
+   tests/app.py <build/work> [offline] [files] [vault] [office] [movers] [blocked] [liar] [update]
 
 It drives the build with test hooks. The internet, Tor and CIFER Vault are stand-ins on this Mac."""
 import base64
@@ -139,7 +139,7 @@ def offline(folder):
     say = lambda *a: check('offline', *a)
     app = App(folder + '/odd', CIFEROS_KEYS='xx,nothing', CIFEROS_SCALE=2)
     app.do('size 1360x880', 'route offline', 'start')
-    say('an unknown keyboard does not cost the desktop', app.sees('desk', within=15), app.screens())
+    say('an unknown keyboard does not cost the desktop', app.sees('desk', within=40), app.screens())      # on a busy Mac this first start takes a while
     # The bar takes 40 points of the window, and a Retina screen has two pixels per point.
     size = lambda: app.run("sleep 0.6; wlr-randr | sed -n 's/^ *\\([0-9x]*\\) px.*current.*/\\1/p; s/.*Scale: \\([0-9]\\).*/\\1/p' | xargs echo")
     first = size()
@@ -206,7 +206,7 @@ def offline(folder):
         time.sleep(1.5)
         app.do('keys ' + TYPED)
         app.run('echo ticket > ~/Downloads/ticket.pdf; echo half > ~/Downloads/film.mkv.part; echo safe > ~/safe.kdbx; ln -s /etc/passwd ~/link')
-        seen = app.until(lambda s: s.endswith('notes 1 loose 2'), 8, 'keepable')
+        seen = app.until(lambda s: s.endswith('notes 1 documents 0 loose 2'), 8, 'keepable')
         say('it sees what was not put in the Vault folder', seen, seen or app.ask('keepable', 'keepable '))
         app.do('name Only here', 'place mac', 'keys 49 s45 31 13 47')       # and " Now." in the very last second
         time.sleep(0.5)
@@ -388,6 +388,93 @@ def files(folder):
         second = panic()
         time.sleep(1.5)
         say('nor for the question where to put one, and leaves no note of that either', asked and same and second < 1 and not noted(), f'{second:.2f} s')
+    finally:
+        app.end()
+
+
+def office(folder):
+    """A letter and a table that were typed and never saved, with the real keyboard, and what is left of them the next day."""
+    say = lambda *a: check('office', *a)
+    app = App(folder + '/home')
+    try:
+        app.do('size 1080x720', 'route offline', 'start')
+        app.until(lambda s: s.startswith('state on'), 15)
+        app.do('open documents')
+        app.until(lambda s: '"documents"' in s, 20)
+        time.sleep(3)
+        app.do('keys ' + TYPED)
+        time.sleep(3)
+        app.do('open sheets')
+        app.until(lambda s: '"sheets"' in s, 20)
+        time.sleep(3)
+        app.do('keys 21 19')                    # 42, without Enter, so the table itself does not know about it yet
+        time.sleep(1)
+        seen = app.ask('keepable', 'keepable ')
+        say('a letter and a table that nobody saved are counted', 'documents 2 ' in seen, seen)
+        app.do('keys 36 21', 'name Typed', 'place mac', 'seal')      # Enter, 4, and now it is sealed in the middle of a number
+        say('it can be sealed in the middle of a number', app.until(lambda s: '“Typed”' in s and 'work nil' in s, 20, 'keeper') is not None)
+        app.do('keys 21 36')
+        for _ in range(3):                      # 123456789 and Enter, typed fast while it seals. The desktop copies in the middle of that
+            time.sleep(1)
+            app.do('seal', 'keys 18 19 20 21 23 22 26 28 25 36')
+            time.sleep(2.5)
+            app.until(lambda s: 'work nil' in s, 20, 'keeper')
+        app.do('keys s125 s125 26 36 28')       # three cells marked, 7, Enter, 8, sealed in the second of them, and 9
+        time.sleep(1)
+        app.do('seal')
+        time.sleep(2.5)
+        app.until(lambda s: 'work nil' in s, 20, 'keeper')
+        app.do('keys 25')                       # and no Enter after that, because that is how people leave
+        time.sleep(1)
+        app.do('leave')
+        app.sees('desk', 'leave')
+        app.do('sealleave')
+        say('they are sealed when you leave', app.sees('gone', 'sealed', 'unwritten', within=30), app.screens())
+        app.do('again', 'unlock')
+        app.until(lambda s: 'unlocked true' in s, 10, 'keeper')
+        app.do('restore last')
+        app.sees('desk', within=20)
+        back = app.run('cd ~/Vault/"Unsaved documents"; python3 -c "import glob, re, zipfile; print(*[f + chr(58) + chr(32).join(re.findall(r\'<(?:w:t|v)(?: [^>]*)?>([^<]*)\', zipfile.ZipFile(f).read(p).decode())) for f, p in zip(sorted(glob.glob(chr(42))), (\'word/document.xml\', \'xl/worksheets/sheet1.xml\'))], sep=chr(124))"')
+        say('and back the next time, down to the last key', back.startswith('High water Ask Lena.docx:High water. Ask Lena.|Spreadsheet.xlsx:42 44 ') and back.endswith(' 7 89'), back)
+        say('no key is lost or in the wrong place when somebody types on while it seals', ' 44 123456789 123456789 123456789 7 ' in back, back.rpartition(':')[2])
+        app.run('gio open ~/Vault/"Unsaved documents"/High*')
+        say('the letter opens again', app.until(lambda s: '"documents"' in s, 20) is not None)
+        time.sleep(3)
+        app.do('leave')
+        app.sees('desk', 'leave')
+        heard = app.ask('typed 45', 'typed 45')
+        app.do('stay')
+        app.sees('desk')
+        say('what is typed on the screen that asks what to keep does not go into the letter behind it', 'not for the desktop' in heard, heard)
+        # Writer hangs for three seconds in the middle of the sealing, so 36 letters have to wait. Q is down when that begins. It
+        # repeats until then, as it should, and not for all of that time.
+        app.do('open terminal')
+        app.until(lambda s: '"terminal"' in s, 20)
+        time.sleep(1.5)
+        app.do('keys 8 0 17 49 s47 49 44 17 46 35 44 40 36')        # cat > /tmp/k
+        time.sleep(1)
+        app.run('(until pgrep -f "[k]eep.py pack"; do :; done; pkill -STOP soffice.bin; sleep 3; pkill -CONT soffice.bin) > /dev/null 2>&1 &')
+        app.do('keys d12', 'seal')
+        time.sleep(1.8)
+        app.do('keys 0 1 2 u12 ' + '3 5 4 38 40 37 0 1 2 ' * 3 + '3 5 4 38 40 37', 'keys 36')
+        time.sleep(3.5)
+        app.until(lambda s: 'work nil' in s, 20, 'keeper')
+        line = app.run('cat /tmp/k')
+        say('a program that hangs costs no key, and none comes twice', re.fullmatch('q{1,25}' + 'asdfghjkl' * 4, line) is not None, line)
+        app.do('keys c8')
+        app.do('open documents')
+        time.sleep(1.5)
+        app.do('typed c45')                     # a new one, a few words, Command-S, a name, Enter
+        time.sleep(2.5)
+        app.do('keys ' + TYPED)
+        time.sleep(1.5)
+        app.do('typed c1')
+        time.sleep(2.5)
+        app.do('keys 35 37 0 45 36')
+        time.sleep(1.5)
+        there = app.run('ls ~/Vault | xargs echo')
+        say('a new one is saved in Vault without looking for a place', 'plan.docx' in there, there)
+        app.do('vanish')
     finally:
         app.end()
 
@@ -635,7 +722,7 @@ def update(folder):
             new.end()
 
 
-EVENINGS = {'offline': offline, 'files': files, 'vault': vault, 'movers': movers, 'blocked': blocked, 'liar': liar, 'update': update}
+EVENINGS = {'offline': offline, 'files': files, 'vault': vault, 'office': office, 'movers': movers, 'blocked': blocked, 'liar': liar, 'update': update}
 
 
 def spend(name):

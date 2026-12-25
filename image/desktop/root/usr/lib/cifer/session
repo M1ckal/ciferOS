@@ -7,4 +7,6 @@ keys=$(word keys); keys=${keys:-us,mac}
 note=/tmp/.cifer-keys; [ -e $note ] && keys=us,
 : > $note
 export XKB_DEFAULT_LAYOUT="${keys%%,*}" XKB_DEFAULT_VARIANT="${keys#*,}" XKB_DEFAULT_OPTIONS=ctrl:swap_lwin_lctl,ctrl:swap_rwin_rctl
-exec labwc
+# Every login is given the right to wake the machine. It is of no use here, and with it no app can be put in a box: neither
+# Writer and Calc, nor the part of the picture viewer that reads the picture.
+exec setpriv --ambient-caps=-all --inh-caps=-all labwc

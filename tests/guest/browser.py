@@ -107,7 +107,7 @@ def main(verb, *args):
     if verb == 'probe':
         return b.script('''const c = document.createElement("canvas"), g = c.getContext("2d"); c.width = c.height = 16; g.fillStyle = "#fa0"; g.fillRect(0, 0, 16, 16);
             const px = [...g.getImageData(0, 0, 16, 16).data]; let gl = null; try { gl = document.createElement("canvas").getContext("webgl"); } catch {}
-            const fonts = ["Geist", "Inter", "Cantarell", "DejaVu Sans", "Noto Sans"].filter(f => { g.font = "40px monospace"; const a = g.measureText("mmmmiiii").width; g.font = `40px "${f}", monospace`; return g.measureText("mmmmiiii").width !== a; });
+            const fonts = ["Geist", "Inter", "Cantarell", "DejaVu Sans", "Carlito", "Caladea", "Liberation Sans", "Liberation Serif", "Liberation Mono", "OpenSymbol", "Noto Sans"].filter(f => ["monospace", "serif"].some(other => ["mmmmiiii", "\\ue4c4\\ue010\\ue00a"].some(t => { g.font = "40px " + other; const a = g.measureText(t).width; g.font = `40px "${f}", ${other}`; return g.measureText(t).width !== a; })));
             return { zone: Intl.DateTimeFormat().resolvedOptions().timeZone, offset: new Date().getTimezoneOffset(), languages: navigator.languages, agent: navigator.userAgent, platform: navigator.platform,
               cores: navigator.hardwareConcurrency, webrtc: typeof RTCPeerConnection, webgl: gl !== null, canvasHonest: px.every((v, i) => v === [255, 170, 0, 255][i % 4]), geolocation: "geolocation" in navigator,
               battery: "getBattery" in navigator, devices: typeof navigator.mediaDevices, ratio: devicePixelRatio, screen: [screen.width, screen.height], inner: [innerWidth, innerHeight], fonts,

@@ -41,6 +41,8 @@ If someone breaks into Tor, they are in the gateway. There they can connect to a
 
 Assume it can do everything you can do in that desktop: read your open files, take your sign-ins, use the passwords you unlock, and send it all through Tor. Offline it can send nothing.
 
+**Word and Excel files have less to work with.** Writer and Calc run in [a box](DESIGN.md#the-box-around-writer-and-calc). Something that breaks into them can read, spoil and add files in the Vault folder, in Downloads and in the folder of the document. It cannot send them anywhere, not even through Tor, and it does not get your sign-ins, your saved passwords or your other windows. For that it would first have to break the Linux kernel, or wait until you open a file it left behind with another app. It can read what you copied last, as soon as its window is in front. If you edit a stranger's document and send it back, it could carry something along, so keep what matters in another desktop.
+
 It has no network card, so it cannot look up your address or see your home network. It cannot read your Mac's clipboard. It cannot become root by itself, and root would find no network card either. The bar, the dock, the Vault screens and your twelve words belong to the Mac, outside the desktop.
 
 It cannot settle down. A session you keep is only files and the browser's data. Programs, settings, add-ons, trusted certificates and site permissions are left out, when it is sealed and again when it is opened. But it can spoil the data you keep. If a desktop behaves oddly, vanish, and go back to an older session.
@@ -51,7 +53,7 @@ It would have to break Apple's hypervisor to reach the Mac. The app treats every
 
 Nothing crosses by itself. You drop a file on the window, or you choose one and save it to the Mac.
 
-**A file you bring in can tell who you are.** It keeps what is inside it, such as the name of its author or the place where a photo was taken. Its own name can tell as well. *Clean files*, in the dock, removes hidden data. Every program in the desktop can read the file and send it on.
+**A file you bring in can tell who you are.** It keeps what is inside it, such as the name of its author or the place where a photo was taken. Its own name can tell as well. *Clean files*, in the dock, removes hidden data. A document you write here does not hold your name, but it does say that LibreOffice on Linux made it, and when. *Clean files* removes the time and the version, but an expert can still tell LibreOffice's hand, and an .ods file can keep the day. It cannot clean .doc, .xls and .rtf, so save those as .docx or .xlsx first. Every program in the desktop can read the file and send it on.
 
 **A file you save is out of ciferOS's hands.** Opened on your Mac, it can go online without Tor and show your address. A bad one can harm your Mac. The app says so each time, before it asks where to put the file. It also marks the file as a download, so macOS checks a program before it runs. That does not make a document safe. The file stays there, unlocked, until you delete it, and the goodbye reminds you of that. If you only want to keep it, seal it.
 
@@ -91,7 +93,7 @@ Deleting the app and that folder removes what is ours.
 
 - **Apple,** for the chip, macOS, the hypervisor and the Secure Enclave.
 - **Debian, Alpine, Mozilla and the Tor Project,** for the programs. The build checks their signatures, and refuses a package that was changed.
-- **This code.** About 6,000 lines run on your Mac, and 2,000 lines of scripts and settings in the machines. You build it yourself, so you can read it first. `./build.sh update` fetches the newest and builds it in one go. To read that first as well, [take the two steps one by one](../README.md#keep-it-fresh).
+- **This code.** About 6,000 lines run on your Mac, and 3,000 lines of scripts and settings in the machines. You build it yourself, so you can read it first. `./build.sh update` fetches the newest and builds it in one go. To read that first as well, [take the two steps one by one](../README.md#keep-it-fresh).
 
 You do not have to trust CIFER with your content.
 
@@ -99,7 +101,7 @@ You do not have to trust CIFER with your content.
 
 - **It ages.** Nothing updates itself, and a browser that is two months old has known holes. After two weeks the first screen asks you to [update it](../README.md#keep-it-fresh). It goes by its own age. It does not look on the internet for something newer, because that question would tell somebody that you use ciferOS.
 - **An old Alpine could be passed off as new.** Alpine's package list is signed but has no expiry date. Someone who controls the download server could hold back a fix. They cannot take you backwards with the kernel: one that is older than yours, or than the one this repository names, is refused. Debian's list of security fixes expires after a week, and the build checks that.
-- **Apps in the desktop are not walled off from each other.** The browser has its own sandbox. The others share one user.
+- **Apps in the desktop are not walled off from each other.** The browser has its own sandbox, and Writer and Calc have a box. The others share one user.
 - **Screenshots and screen sharing show the window.** Any program you allow to record the screen sees it, your twelve words included while they are open. View → Hide from Screenshots and Screen Sharing asks macOS to leave the window out, and ciferOS remembers that. Tried by hand on macOS 27.2, another program then got an empty picture, in each of three ways. That is up to macOS, not to ciferOS. If you work on this Mac from elsewhere, you will not see the window either.
 - **The signature is local.** The app is signed on your Mac and for your Mac. macOS cannot tell anyone else who made it.
 - **A program in the desktop can end that desktop.** You lose what you have not sealed.

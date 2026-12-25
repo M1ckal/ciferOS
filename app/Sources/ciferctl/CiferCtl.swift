@@ -6,7 +6,7 @@ import CiferKit
 //   ciferctl desk ...                                     the desktop without the app, see Desk.swift
 //   ciferctl words, key, open, seal, session ...          sealing by hand, see Seal.swift
 //   ciferctl attack-gateway, attack-bridge, attack-memory, attack-nat <folder with the system files>
-//   ciferctl attack-desktop, attack-life, attack-hostile <folder with the system files> <tests/guest>
+//   ciferctl attack-desktop, attack-life, attack-hostile, attack-office <folder with the system files> <tests/guest>
 @main
 struct CiferCtl {
     @MainActor static func main() async {
@@ -22,10 +22,10 @@ struct CiferCtl {
             case "attack-gateway":
                 guard let folder = args.first else { die("usage: ciferctl attack-gateway <folder with the system files>") }
                 exit(try await Attack(files: SystemFiles(folder: URL(fileURLWithPath: folder))).gateway() ? 0 : 1)
-            case "attack-life", "attack-hostile":
+            case "attack-life", "attack-hostile", "attack-office":
                 guard args.count == 2 else { die("usage: ciferctl \(verb) <folder with the system files> <tests/guest>") }
                 let a = Attack(files: SystemFiles(folder: URL(fileURLWithPath: args[0]))), guest = URL(fileURLWithPath: args[1])
-                let fine = verb == "attack-life" ? try await a.life(guest: guest) : try await a.hostile(guest: guest)
+                let fine = verb == "attack-life" ? try await a.life(guest: guest) : verb == "attack-office" ? try await a.office(guest: guest) : try await a.hostile(guest: guest)
                 exit(fine ? 0 : 1)
             case "attack-bridge":
                 guard let folder = args.first else { die("usage: ciferctl attack-bridge <folder with the system files>") }
